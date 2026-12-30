@@ -17,6 +17,7 @@
 		B5F2A1AA0348BDFB4F314178 /* BarometerService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 017ADC1DB92D9FEFAAF3293A /* BarometerService.swift */; };
 		D8273D206B4A5B83A3D40954 /* ElevationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21C4E3B714A1512EBBF8A032 /* ElevationService.swift */; };
 		095E302FD34CA4E84E9B1823 /* LocationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDA83BDE5110E46387F23DDD /* LocationService.swift */; };
+		1CC921CC6D6FE5E234459AE4 /* WidgetSharedStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5CFB2097F2FA9479960252F /* WidgetSharedStore.swift */; };
 		1494BCB1908F5F00E2489936 /* AltimeterViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 349F414C8F9BC830E9D90B95 /* AltimeterViewModel.swift */; };
 		06FA5DD07288032FC4222E06 /* CalibrationSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15BDEB6903B4C237CA9AFFCB /* CalibrationSheet.swift */; };
 		BAF92A03EB5DFA83B78D2B50 /* AccuracyPill.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEBB5A6F16159B7F2A1B0D6D /* AccuracyPill.swift */; };
@@ -27,6 +28,14 @@
 		6D8E4AC7CBE0C5E1988A9B7E /* LiquidGlass.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07B2E41F00B6B3A28C15B881 /* LiquidGlass.swift */; };
 		6C6D4F3754FCD2A3D9E502DB /* MapElevationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55A1C08585359500B836D3A8 /* MapElevationView.swift */; };
 		806C30C1379C71EEF772CD31 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 78062123F8B9D228C1D277D2 /* Assets.xcassets */; };
+		3DA90D90F8965A301CCBBECF /* AltiWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08B5F62F6E7395CBD6F14F50 /* AltiWidget.swift */; };
+		57E0C85A0B6D4E6D3346308A /* RefreshAltitudeIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB82D05632D1FD347626311A /* RefreshAltitudeIntent.swift */; };
+		1BA6E793C0ED88D70F15F0D9 /* AltitudeUnit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4759BF35FA89A7685608C61D /* AltitudeUnit.swift */; };
+		D8CC8A11854171EE82ABBB3E /* CalibrationState.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCCE91FCB0FA8CA60E0D0324 /* CalibrationState.swift */; };
+		BFD0D86008A50FCC88F6B507 /* AltitudeMath.swift in Sources */ = {isa = PBXBuildFile; fileRef = B712FB136F94C1FC25E99278 /* AltitudeMath.swift */; };
+		5FBFA628BC8B13F84311721B /* ElevationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21C4E3B714A1512EBBF8A032 /* ElevationService.swift */; };
+		9653D9B932F2887D46DEE505 /* WidgetSharedStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5CFB2097F2FA9479960252F /* WidgetSharedStore.swift */; };
+		665A54A51E40B45964BA4EBE /* AltiWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 2DB05156C8D420E722F9359B /* AltiWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		8D742C1A774379D0AB93EA06 /* AltimeterViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE1E7FB763DB2FEC48B16DE5 /* AltimeterViewModelTests.swift */; };
 		2B0AE27F59F455DA0CA9536D /* AltitudeMathTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F80667B4D17F03873446FDE8 /* AltitudeMathTests.swift */; };
 		3CC5E7096500BFBFF4CC1B80 /* ElevationServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E2D9EA4BDD3D6040BE5D7CB /* ElevationServiceTests.swift */; };
@@ -40,7 +49,28 @@
 			remoteGlobalIDString = FFB13185C12C51E211BCD81A;
 			remoteInfo = Alti;
 		};
+		C9BE05DC37291AAA1B4DCF84 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F188744840D17D07FEFA595D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 0ED974DA678461E9ED308B5D;
+			remoteInfo = AltiWidgetExtension;
+		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		28411C18FAAE8E40ACDA50D1 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				665A54A51E40B45964BA4EBE /* AltiWidgetExtension.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		08EC9DD3F20FAA6E22B55D0F /* AltiApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AltiApp.swift"; sourceTree = "<group>"; };
@@ -53,6 +83,7 @@
 		017ADC1DB92D9FEFAAF3293A /* BarometerService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BarometerService.swift"; sourceTree = "<group>"; };
 		21C4E3B714A1512EBBF8A032 /* ElevationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ElevationService.swift"; sourceTree = "<group>"; };
 		BDA83BDE5110E46387F23DDD /* LocationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LocationService.swift"; sourceTree = "<group>"; };
+		A5CFB2097F2FA9479960252F /* WidgetSharedStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WidgetSharedStore.swift"; sourceTree = "<group>"; };
 		349F414C8F9BC830E9D90B95 /* AltimeterViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AltimeterViewModel.swift"; sourceTree = "<group>"; };
 		15BDEB6903B4C237CA9AFFCB /* CalibrationSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CalibrationSheet.swift"; sourceTree = "<group>"; };
 		AEBB5A6F16159B7F2A1B0D6D /* AccuracyPill.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AccuracyPill.swift"; sourceTree = "<group>"; };
@@ -63,15 +94,26 @@
 		07B2E41F00B6B3A28C15B881 /* LiquidGlass.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LiquidGlass.swift"; sourceTree = "<group>"; };
 		55A1C08585359500B836D3A8 /* MapElevationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MapElevationView.swift"; sourceTree = "<group>"; };
 		78062123F8B9D228C1D277D2 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		08B5F62F6E7395CBD6F14F50 /* AltiWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AltiWidget.swift"; sourceTree = "<group>"; };
+		AB82D05632D1FD347626311A /* RefreshAltitudeIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RefreshAltitudeIntent.swift"; sourceTree = "<group>"; };
+		5F5D6E6AEAF4124D58190EC0 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		AE1E7FB763DB2FEC48B16DE5 /* AltimeterViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AltimeterViewModelTests.swift"; sourceTree = "<group>"; };
 		F80667B4D17F03873446FDE8 /* AltitudeMathTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AltitudeMathTests.swift"; sourceTree = "<group>"; };
 		2E2D9EA4BDD3D6040BE5D7CB /* ElevationServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ElevationServiceTests.swift"; sourceTree = "<group>"; };
 		F174EB80C2214FC05479D7B9 /* Alti.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Alti.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		2DB05156C8D420E722F9359B /* AltiWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = AltiWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		A78F04D228AD9873B0675A09 /* AltiTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AltiTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		6B3B1280C06EEE0AA58FC01F /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9137B0EB412C20D8BE4D32EA /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -127,6 +169,14 @@
 			path = "Services";
 			sourceTree = "<group>";
 		};
+		50A1EE44F7E1C86A3DEFFEB3 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				A5CFB2097F2FA9479960252F /* WidgetSharedStore.swift */,
+			);
+			path = "Shared";
+			sourceTree = "<group>";
+		};
 		B2EE142B30813437BD144330 /* ViewModels */ = {
 			isa = PBXGroup;
 			children = (
@@ -173,6 +223,7 @@
 				EA0488E8D331BB6C7F8D8751 /* Models */,
 				0D973AC60EC3346C30AF5869 /* Resources */,
 				EA09F2991A534DA10A212DA6 /* Services */,
+				50A1EE44F7E1C86A3DEFFEB3 /* Shared */,
 				B2EE142B30813437BD144330 /* ViewModels */,
 				F27728B350AD1558EC07B3CD /* Views */,
 			);
@@ -189,11 +240,22 @@
 			path = "AltiTests";
 			sourceTree = "<group>";
 		};
+		DD36219CE8CDABDB75E853FA /* AltiWidget */ = {
+			isa = PBXGroup;
+			children = (
+				08B5F62F6E7395CBD6F14F50 /* AltiWidget.swift */,
+				5F5D6E6AEAF4124D58190EC0 /* Info.plist */,
+				AB82D05632D1FD347626311A /* RefreshAltitudeIntent.swift */,
+			);
+			path = "AltiWidget";
+			sourceTree = "<group>";
+		};
 		ADCF10F76EBF2A74473E9DC4 /* Main */ = {
 			isa = PBXGroup;
 			children = (
 				05D9F2B5BDCBD2CCBF45F85B /* Alti */,
 				6A161DD4242C9D0B23096354 /* AltiTests */,
+				DD36219CE8CDABDB75E853FA /* AltiWidget */,
 				5151B46607EBC8890D8DFCC2 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -202,6 +264,7 @@
 			isa = PBXGroup;
 			children = (
 				F174EB80C2214FC05479D7B9 /* Alti.app */,
+				2DB05156C8D420E722F9359B /* AltiWidgetExtension.appex */,
 				A78F04D228AD9873B0675A09 /* AltiTests.xctest */,
 			);
 			name = Products;
@@ -217,15 +280,34 @@
 				756954CB44703C4629BEB3EC /* Sources */,
 				6B3B1280C06EEE0AA58FC01F /* Frameworks */,
 				CEF60EA0A78EF4DF05998A5E /* Resources */,
+				28411C18FAAE8E40ACDA50D1 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				8F94D3F37C040B82949BD389 /* PBXTargetDependency */,
 			);
 			name = Alti;
 			productName = Alti;
 			productReference = F174EB80C2214FC05479D7B9 /* Alti.app */;
 			productType = "com.apple.product-type.application";
+		};
+		0ED974DA678461E9ED308B5D /* AltiWidgetExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 40A763ADBF03E423627667BD /* Build configuration list for PBXNativeTarget "AltiWidgetExtension" */;
+			buildPhases = (
+				09B2ABFE63AD23323D05AAFC /* Sources */,
+				9137B0EB412C20D8BE4D32EA /* Frameworks */,
+				31C1AD6F5C3CEB5988CFA11A /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = AltiWidgetExtension;
+			productName = AltiWidgetExtension;
+			productReference = 2DB05156C8D420E722F9359B /* AltiWidgetExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 		DD775948515E969CDDEEB99A /* AltiTests */ = {
 			isa = PBXNativeTarget;
@@ -258,6 +340,9 @@
 					FFB13185C12C51E211BCD81A = {
 						CreatedOnToolsVersion = 15.4;
 					};
+					0ED974DA678461E9ED308B5D = {
+						CreatedOnToolsVersion = 15.4;
+					};
 					DD775948515E969CDDEEB99A = {
 						CreatedOnToolsVersion = 15.4;
 						TestTargetID = FFB13185C12C51E211BCD81A;
@@ -279,6 +364,7 @@
 			projectRoot = "";
 			targets = (
 				FFB13185C12C51E211BCD81A /* Alti */,
+				0ED974DA678461E9ED308B5D /* AltiWidgetExtension */,
 				DD775948515E969CDDEEB99A /* AltiTests */,
 			);
 		};
@@ -290,6 +376,13 @@
 			buildActionMask = 2147483647;
 			files = (
 				806C30C1379C71EEF772CD31 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		31C1AD6F5C3CEB5988CFA11A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -317,6 +410,7 @@
 				B5F2A1AA0348BDFB4F314178 /* BarometerService.swift in Sources */,
 				D8273D206B4A5B83A3D40954 /* ElevationService.swift in Sources */,
 				095E302FD34CA4E84E9B1823 /* LocationService.swift in Sources */,
+				1CC921CC6D6FE5E234459AE4 /* WidgetSharedStore.swift in Sources */,
 				1494BCB1908F5F00E2489936 /* AltimeterViewModel.swift in Sources */,
 				06FA5DD07288032FC4222E06 /* CalibrationSheet.swift in Sources */,
 				BAF92A03EB5DFA83B78D2B50 /* AccuracyPill.swift in Sources */,
@@ -326,6 +420,20 @@
 				0BC4C1681C47B0801D9DDDC7 /* ContentView.swift in Sources */,
 				6D8E4AC7CBE0C5E1988A9B7E /* LiquidGlass.swift in Sources */,
 				6C6D4F3754FCD2A3D9E502DB /* MapElevationView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		09B2ABFE63AD23323D05AAFC /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				3DA90D90F8965A301CCBBECF /* AltiWidget.swift in Sources */,
+				57E0C85A0B6D4E6D3346308A /* RefreshAltitudeIntent.swift in Sources */,
+				1BA6E793C0ED88D70F15F0D9 /* AltitudeUnit.swift in Sources */,
+				D8CC8A11854171EE82ABBB3E /* CalibrationState.swift in Sources */,
+				BFD0D86008A50FCC88F6B507 /* AltitudeMath.swift in Sources */,
+				5FBFA628BC8B13F84311721B /* ElevationService.swift in Sources */,
+				9653D9B932F2887D46DEE505 /* WidgetSharedStore.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -346,6 +454,11 @@
 			isa = PBXTargetDependency;
 			target = FFB13185C12C51E211BCD81A /* Alti */;
 			targetProxy = 47F89559C22D947AFE504137 /* PBXContainerItemProxy */;
+		};
+		8F94D3F37C040B82949BD389 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 0ED974DA678461E9ED308B5D /* AltiWidgetExtension */;
+			targetProxy = C9BE05DC37291AAA1B4DCF84 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -396,7 +509,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_ASSET_PATHS = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -411,7 +524,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.alti.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
@@ -426,7 +539,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_ASSET_PATHS = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -441,10 +554,54 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.alti.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		721C8F2D7FBD0921C0B1CD02 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 3;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = AltiWidget/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.alti.app.widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		621855A9B12D08DA80C45092 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 3;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = AltiWidget/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.alti.app.widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				TARGETED_DEVICE_FAMILY = 1;
 			};
@@ -455,9 +612,9 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.alti.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				TARGETED_DEVICE_FAMILY = 1;
@@ -470,9 +627,9 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.alti.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				TARGETED_DEVICE_FAMILY = 1;
@@ -497,6 +654,15 @@
 			buildConfigurations = (
 				9B9A82F8D4ED34DE63913E70 /* Debug */,
 				4F9064995452284782C142D2 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		40A763ADBF03E423627667BD /* Build configuration list for PBXNativeTarget "AltiWidgetExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				721C8F2D7FBD0921C0B1CD02 /* Debug */,
+				621855A9B12D08DA80C45092 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

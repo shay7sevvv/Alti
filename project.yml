@@ -9,8 +9,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.9"
-    MARKETING_VERSION: "1.0.0"
-    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "1.1.0"
+    CURRENT_PROJECT_VERSION: "3"
     TARGETED_DEVICE_FAMILY: "1"
     SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
 
@@ -20,6 +20,9 @@ targets:
     platform: iOS
     sources:
       - path: Alti
+    dependencies:
+      - target: AltiWidgetExtension
+        embed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.alti.app
@@ -33,6 +36,25 @@ targets:
         INFOPLIST_KEY_UIUserInterfaceStyle: Dark
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_STYLE: Automatic
+
+  AltiWidgetExtension:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: AltiWidget
+      - path: Alti/Models/AltitudeUnit.swift
+      - path: Alti/Models/CalibrationState.swift
+      - path: Alti/Services/AltitudeMath.swift
+      - path: Alti/Services/ElevationService.swift
+      - path: Alti/Shared/WidgetSharedStore.swift
+    info:
+      path: AltiWidget/Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.alti.app.widget
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
         CODE_SIGN_STYLE: Automatic
 
   AltiTests:

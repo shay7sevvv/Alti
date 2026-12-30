@@ -46,6 +46,7 @@ final class AltimeterViewModel {
     private var terrainFetchTask: Task<Void, Never>?
     private var pinFetchTask: Task<Void, Never>?
     private var hasUserManualCalibration = false
+    private var lastWidgetSyncKey: String?
 
     private enum Keys {
         static let unit = "alti.preferredUnit"
@@ -166,6 +167,7 @@ final class AltimeterViewModel {
     func toggleUnit() {
         unit = (unit == .meters) ? .feet : .meters
         hapticTriggerCount += 1
+        syncWidgetSnapshot()
     }
 
     func toggleCoordinateFormat() {
@@ -442,6 +444,7 @@ final class AltimeterViewModel {
             case .gpsLock:
                 snapshot.verticalAccuracyMeters = min(snapshot.gpsVerticalAccuracyMeters ?? 6.0, 6.0)
             }
+            syncWidgetSnapshot()
             return
         }
 
@@ -451,6 +454,7 @@ final class AltimeterViewModel {
             snapshot.displayAltitudeMeters = absAlt
             snapshot.source = .absoluteBarometer
             snapshot.verticalAccuracyMeters = snapshot.absoluteBarometerAccuracyMeters
+            syncWidgetSnapshot()
             return
         }
 
@@ -461,6 +465,7 @@ final class AltimeterViewModel {
             snapshot.displayAltitudeMeters = gpsAlt
             snapshot.source = .gpsOnly
             snapshot.verticalAccuracyMeters = vAcc
+            syncWidgetSnapshot()
             return
         }
 
@@ -469,6 +474,7 @@ final class AltimeterViewModel {
             snapshot.displayAltitudeMeters = terrain
             snapshot.source = .terrainFallback
             snapshot.verticalAccuracyMeters = 10.0
+            syncWidgetSnapshot()
             return
         }
 
@@ -479,12 +485,33 @@ final class AltimeterViewModel {
             snapshot.displayAltitudeMeters = gpsAlt
             snapshot.source = .gpsOnly
             snapshot.verticalAccuracyMeters = vAcc
+            syncWidgetSnapshot()
             return
         }
 
         snapshot.displayAltitudeMeters = nil
         snapshot.source = .acquiring
         snapshot.verticalAccuracyMeters = nil
+    }
+
+    private func syncWidgetSnapshot() {
+        guard let altitude = snapshot.displayAltitudeMeters else { return }
+        let key = "\(unit.formatInteger(meters: altitude))|\(unit.rawValue)|\(snapshot.source.rawValue)"
+        guard key != lastWidgetSyncKey else { return }
+        lastWidgetSyncKey = key
+
+        let payload = WidgetAltitudePayload(
+            altitudeMeters: altitude,
+            unitRawValue: unit.rawValue,
+            sourceTitle: snapshot.source.title,
+            accuracyMeters: snapshot.verticalAccuracyMeters,
+            gpsAltitudeMeters: snapshot.gpsAltitudeMeters,
+            terrainElevationMeters: snapshot.terrainElevationMeters,
+            updatedAt: Date(),
+            statusNote: snapshot.isIndoorTerrainFallback ? "室内地形高程" : nil
+        )
+        WidgetSharedStore.save(payload)
+        WidgetSharedStore.reloadTimelines()
     }
 
     private func maybeTriggerTerrainRefresh(latitude: Double, longitude: Double) {

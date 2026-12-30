@@ -9,12 +9,16 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
 import com.alti.android.data.AndroidLocationReading
 import com.alti.android.data.AndroidSensorController
 import com.alti.android.data.SensorCallbacks
 import com.alti.android.ui.AltimeterViewModel
 import com.alti.android.ui.screens.AltiAppRoot
 import com.alti.android.ui.theme.AltiTheme
+import com.alti.android.widget.AltiWidgetProvider
+import com.alti.android.widget.WidgetSnapshotStore
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -61,6 +65,23 @@ class MainActivity : ComponentActivity() {
         viewModel.setLocationPermission(initiallyGranted)
         if (!initiallyGranted) {
             requestLocationPermissions()
+        }
+
+        // 仅在主读数整数、数据源或单位变化时同步写入桌面小组件缓存（无多余刷新开销）
+        lifecycleScope.launch {
+            var lastKey: String? = null
+            viewModel.uiState.collect { state ->
+                val alt = state.snapshot.displayAltitudeMeters ?: return@collect
+                val key = "${state.unit.formatInteger(alt)}|${state.unit.name}|${state.snapshot.source.name}"
+                if (key != lastKey) {
+                    lastKey = key
+                    WidgetSnapshotStore.save(
+                        this@MainActivity,
+                        WidgetSnapshotStore.fromAppSnapshot(state.snapshot, state.unit)
+                    )
+                    AltiWidgetProvider.refreshAllWidgets(this@MainActivity)
+                }
+            }
         }
 
         setContent {

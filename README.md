@@ -16,6 +16,10 @@
 - **地图地形选点与一键校准**
   - 免第三方付费 API Key：内置 **Open-Meteo Copernicus 90m DEM**（主源）+ **Open-Elevation**（备用源）+ 40m 空间缓存。
   - iOS 采用深色 3D Apple Maps；Android 采用 OSMDroid 暗/亮切换地图；双端均支持拖动屏幕中央十字准星查询全球任意点地形高程并**一键校准气压计**。
+- **零常驻耗电桌面小组件（iOS WidgetKit + Android Material 3 AppWidget）**
+  - 平时桌面静止只读本地共享缓存（`0%` 后台常驻 GPS 耗电）；
+  - 点击小组件右上角「刷新」按钮时，仅执行**单次定位（Single-Shot，最多 7 秒拿完即关闭硬件）+ DEM 地形高程兜底**，刷新后立刻休眠。
+  - iOS 支持主屏小/中号（`systemSmall` / `systemMedium`）与锁屏（`accessoryCircular` / `accessoryRectangular`）；Android 支持 Android 12+ Material You 壁纸动态取色与自由缩放。
 - **专业校准面板**
   - 一键用当前地图地形高程校准 / 一键用 GPS 读数校准
   - 手动输入已知海拔（如山顶界碑）

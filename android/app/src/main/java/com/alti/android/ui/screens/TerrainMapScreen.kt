@@ -416,7 +416,7 @@ fun TerrainMapScreen(
                                         strokeWidth = 2.dp
                                     )
                                     Text(
-                                        text = "查询 DEM 高程...",
+                                        text = "正在查询海拔…",
                                         style = MaterialTheme.typography.titleMedium
                                     )
                                 }

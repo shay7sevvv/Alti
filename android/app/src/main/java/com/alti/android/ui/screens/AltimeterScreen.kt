@@ -404,7 +404,7 @@ fun AltimeterScreen(
                         modifier = Modifier.size(15.dp)
                     )
                     Text(
-                        text = "本机无气压计 · 已自动采用 GPS 与 DEM 地形高程模式",
+                        text = "本机无气压计，已自动使用卫星与地形数据测量海拔",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

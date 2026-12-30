@@ -81,6 +81,28 @@ class WidgetResolverTest {
 
         assertEquals(18.0, cache.altitudeMeters!!, 0.01)
         assertEquals("59 ft", cache.formattedAltitude())
-        assertEquals("离线弱信号", cache.statusNote)
+        assertEquals("59", cache.formattedNumber())
+        assertEquals("卫星海拔", cache.widgetBadgeTitle())
+        assertEquals("信号较弱", cache.statusNote)
+    }
+
+    @Test
+    fun widgetBadgeAndCompactAccuracyFormatFriendlily() = runTest {
+        val repo = object : ElevationRepository {
+            override suspend fun fetchElevation(latitude: Double, longitude: Double, forceRefresh: Boolean) =
+                ElevationResult(1248.0, "Open-Meteo DEM", 5000L)
+        }
+        val cache = WidgetAltitudeResolver.resolveSingleShot(
+            latitude = 31.1572,
+            longitude = 121.4864,
+            gpsAltitudeMeters = null,
+            gpsVerticalAccuracyMeters = null,
+            unit = AltitudeUnit.METERS,
+            elevationRepository = repo,
+            nowMillis = 5000L
+        )
+        assertEquals("1,248", cache.formattedNumber())
+        assertEquals("地形海拔", cache.widgetBadgeTitle())
+        assertEquals("±10m", cache.formattedCompactAccuracy())
     }
 }

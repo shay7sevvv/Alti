@@ -28,13 +28,26 @@ struct WidgetAltitudePayload: Codable, Equatable, Sendable {
         return unit.formatAccuracy(meters: accuracyMeters)
     }
 
+    var formattedCompactAccuracy: String? {
+        formattedAccuracy?.replacingOccurrences(of: " ", with: "")
+    }
+
+    var badgeTitle: String {
+        switch sourceTitle {
+        case "气压融合": return "气压海拔"
+        case "GPS 卫星": return "卫星海拔"
+        case "地形高程", "地形海拔": return "地形海拔"
+        default: return "当前海拔"
+        }
+    }
+
     static let placeholder = WidgetAltitudePayload(
-        altitudeMeters: 558.0,
+        altitudeMeters: 1248.0,
         unitRawValue: AltitudeUnit.meters.rawValue,
         sourceTitle: "地形高程",
-        accuracyMeters: 10.0,
-        gpsAltitudeMeters: 559.2,
-        terrainElevationMeters: 558.0,
+        accuracyMeters: 5.0,
+        gpsAltitudeMeters: 1249.4,
+        terrainElevationMeters: 1248.0,
         updatedAt: Date(),
         statusNote: nil
     )
@@ -42,12 +55,12 @@ struct WidgetAltitudePayload: Codable, Equatable, Sendable {
     static let empty = WidgetAltitudePayload(
         altitudeMeters: nil,
         unitRawValue: AltitudeUnit.meters.rawValue,
-        sourceTitle: "等待刷新",
+        sourceTitle: "当前海拔",
         accuracyMeters: nil,
         gpsAltitudeMeters: nil,
         terrainElevationMeters: nil,
         updatedAt: .distantPast,
-        statusNote: "点右上角单次测海拔"
+        statusNote: "轻点右上角更新"
     )
 }
 

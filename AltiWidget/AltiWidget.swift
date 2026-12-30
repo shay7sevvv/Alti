@@ -20,9 +20,49 @@ struct AltiWidgetProvider: TimelineProvider {
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<AltiWidgetEntry>) -> Void) {
-        // policy: .never — 零后台定时轮询耗电；仅在打开主 App 或点击小组件「刷新」按钮时更新
+        // policy: .never — 平时不唤醒定位硬件，仅在打开 App 或点击小组件「刷新」按钮时更新
         let entry = AltiWidgetEntry(date: Date(), payload: WidgetSharedStore.load())
         completion(Timeline(entries: [entry], policy: .never))
+    }
+}
+
+// MARK: - Subtle Alpine Horizon Backdrop
+
+private struct AlpineWidgetBackdrop: View {
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            let horizonY = h * 0.78
+
+            ZStack {
+                Path { path in
+                    path.move(to: CGPoint(x: w * 0.06, y: horizonY))
+                    path.addLine(to: CGPoint(x: w * 0.36, y: h * 0.44))
+                    path.addLine(to: CGPoint(x: w * 0.54, y: h * 0.62))
+                    path.addLine(to: CGPoint(x: w * 0.75, y: h * 0.32))
+                    path.addLine(to: CGPoint(x: w * 0.94, y: horizonY))
+                    path.closeSubpath()
+                }
+                .fill(Color.white.opacity(0.06))
+
+                Path { path in
+                    path.move(to: CGPoint(x: w * 0.06, y: horizonY))
+                    path.addLine(to: CGPoint(x: w * 0.36, y: h * 0.44))
+                    path.addLine(to: CGPoint(x: w * 0.54, y: h * 0.62))
+                    path.addLine(to: CGPoint(x: w * 0.75, y: h * 0.32))
+                    path.addLine(to: CGPoint(x: w * 0.94, y: horizonY))
+                }
+                .stroke(Color.white.opacity(0.14), style: StrokeStyle(lineWidth: 0.9, lineCap: .round, lineJoin: .round))
+
+                Path { path in
+                    path.move(to: CGPoint(x: w * 0.04, y: horizonY))
+                    path.addLine(to: CGPoint(x: w * 0.96, y: horizonY))
+                }
+                .stroke(Color.white.opacity(0.11), lineWidth: 0.7)
+            }
+        }
+        .allowsHitTesting(false)
     }
 }
 
@@ -49,67 +89,87 @@ struct AltiWidgetEntryView: View {
         }
     }
 
-    // MARK: 2x2 Home Screen (Apple Compass OLED + Liquid Glass / Tinted compatible)
+    // MARK: 2x2 Home Screen (Alpine Horizon + Liquid Glass / Tinted compatible)
 
     private var smallHomeView: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(compassRed)
-                    .frame(width: 7, height: 7)
-                    .widgetAccentable()
+        ZStack {
+            AlpineWidgetBackdrop()
 
-                Text(entry.payload.sourceTitle)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 6) {
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(compassRed)
+                            .frame(width: 6, height: 6)
+                            .widgetAccentable()
+
+                        Text(entry.payload.badgeTitle)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(.white.opacity(0.08), in: Capsule())
+
+                    Spacer(minLength: 4)
+
+                    Button(intent: RefreshAltitudeIntent()) {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(.primary)
+                            .frame(width: 28, height: 28)
+                            .background(.quaternary, in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("更新海拔")
+                }
 
                 Spacer(minLength: 4)
 
-                Button(intent: RefreshAltitudeIntent()) {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(.primary)
-                        .frame(width: 26, height: 26)
-                        .background(.quaternary, in: Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("单次刷新海拔")
-            }
+                if let altitude = entry.payload.altitudeMeters {
+                    HStack(alignment: .firstTextBaseline, spacing: 3) {
+                        Text(entry.payload.unit.formatInteger(meters: altitude))
+                            .font(.system(size: 38, weight: .semibold, design: .rounded).monospacedDigit())
+                            .foregroundStyle(.primary)
+                            .minimumScaleFactor(0.6)
+                            .lineLimit(1)
+                            .widgetAccentable()
 
-            Spacer(minLength: 6)
-
-            if let altitude = entry.payload.altitudeMeters {
-                HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    Text(entry.payload.unit.formatInteger(meters: altitude))
-                        .font(.system(size: 38, weight: .light, design: .rounded).monospacedDigit())
-                        .foregroundStyle(.primary)
-                        .minimumScaleFactor(0.6)
-                        .lineLimit(1)
-                        .widgetAccentable()
-
-                    Text(entry.payload.unit.symbol)
-                        .font(.system(size: 15, weight: .regular, design: .rounded))
+                        Text(entry.payload.unit.symbol)
+                            .font(.system(size: 15, weight: .medium, design: .rounded))
+                            .foregroundStyle(.secondary)
+                    }
+                } else {
+                    Text("— —")
+                        .font(.system(size: 32, weight: .regular, design: .rounded))
                         .foregroundStyle(.secondary)
                 }
-            } else {
-                Text("— —")
-                    .font(.system(size: 34, weight: .ultraLight, design: .rounded))
-                    .foregroundStyle(.secondary)
+
+                Spacer(minLength: 8)
+
+                HStack(spacing: 4) {
+                    Text(primaryFooterText)
+                        .font(.system(size: 11, weight: .medium).monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+
+                    Spacer(minLength: 2)
+
+                    if let acc = entry.payload.formattedCompactAccuracy, entry.payload.altitudeMeters != nil {
+                        Text(acc)
+                            .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
             }
-
-            Spacer(minLength: 6)
-
-            Text(footerText)
-                .font(.system(size: 11, weight: .medium).monospacedDigit())
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
         }
         .containerBackground(for: .widget) {
             LinearGradient(
-                colors: [Color(white: 0.08), Color.black],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
+                colors: [Color(red: 0.14, green: 0.16, blue: 0.21), Color(red: 0.08, green: 0.09, blue: 0.13)],
+                startPoint: .top,
+                endPoint: .bottom
             )
         }
     }
@@ -117,83 +177,90 @@ struct AltiWidgetEntryView: View {
     // MARK: 4x2 Home Screen
 
     private var mediumHomeView: some View {
-        HStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(compassRed)
-                        .frame(width: 7, height: 7)
-                        .widgetAccentable()
-                    Text(entry.payload.sourceTitle)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                }
+        ZStack {
+            AlpineWidgetBackdrop()
 
-                Spacer(minLength: 2)
-
-                if let altitude = entry.payload.altitudeMeters {
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text(entry.payload.unit.formatInteger(meters: altitude))
-                            .font(.system(size: 46, weight: .light, design: .rounded).monospacedDigit())
-                            .foregroundStyle(.primary)
-                            .minimumScaleFactor(0.6)
-                            .lineLimit(1)
+            HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(compassRed)
+                            .frame(width: 6, height: 6)
                             .widgetAccentable()
-                        Text(entry.payload.unit.symbol)
-                            .font(.system(size: 18, weight: .regular, design: .rounded))
+                        Text(entry.payload.badgeTitle)
+                            .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(.secondary)
                     }
-                } else {
-                    Text("— —")
-                        .font(.system(size: 40, weight: .ultraLight, design: .rounded))
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background(.white.opacity(0.08), in: Capsule())
+
+                    Spacer(minLength: 2)
+
+                    if let altitude = entry.payload.altitudeMeters {
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
+                            Text(entry.payload.unit.formatInteger(meters: altitude))
+                                .font(.system(size: 44, weight: .semibold, design: .rounded).monospacedDigit())
+                                .foregroundStyle(.primary)
+                                .minimumScaleFactor(0.6)
+                                .lineLimit(1)
+                                .widgetAccentable()
+                            Text(entry.payload.unit.symbol)
+                                .font(.system(size: 18, weight: .medium, design: .rounded))
+                                .foregroundStyle(.secondary)
+                        }
+                    } else {
+                        Text("— —")
+                            .font(.system(size: 38, weight: .regular, design: .rounded))
+                            .foregroundStyle(.secondary)
+                    }
+
+                    Spacer(minLength: 2)
+
+                    Text(primaryFooterText)
+                        .font(.system(size: 11, weight: .medium).monospacedDigit())
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
 
-                Spacer(minLength: 2)
-
-                Text(footerText)
-                    .font(.system(size: 11, weight: .medium).monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            VStack(alignment: .trailing, spacing: 8) {
-                Button(intent: RefreshAltitudeIntent()) {
-                    HStack(spacing: 5) {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 11, weight: .bold))
-                        Text("单次刷新")
-                            .font(.system(size: 11, weight: .semibold))
+                VStack(alignment: .trailing, spacing: 8) {
+                    Button(intent: RefreshAltitudeIntent()) {
+                        HStack(spacing: 5) {
+                            Image(systemName: "arrow.clockwise")
+                                .font(.system(size: 11, weight: .bold))
+                            Text("刷新")
+                                .font(.system(size: 12, weight: .semibold))
+                        }
+                        .foregroundStyle(.primary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .background(.quaternary, in: Capsule())
                     }
-                    .foregroundStyle(.primary)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(.quaternary, in: Capsule())
-                }
-                .buttonStyle(.plain)
+                    .buttonStyle(.plain)
 
-                Spacer(minLength: 2)
+                    Spacer(minLength: 2)
 
-                VStack(alignment: .trailing, spacing: 4) {
-                    if let terrain = entry.payload.terrainElevationMeters {
-                        Text("地形 \(entry.payload.unit.formatPrecise(meters: terrain))")
-                            .font(.system(size: 11, weight: .medium).monospacedDigit())
-                            .foregroundStyle(.secondary)
-                    }
-                    if let gps = entry.payload.gpsAltitudeMeters {
-                        Text("GPS \(entry.payload.unit.formatPrecise(meters: gps))")
-                            .font(.system(size: 11, weight: .medium).monospacedDigit())
-                            .foregroundStyle(.secondary)
+                    VStack(alignment: .trailing, spacing: 3) {
+                        if let acc = entry.payload.formattedCompactAccuracy, entry.payload.altitudeMeters != nil {
+                            Text("精度 \(acc)")
+                                .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
+                        if let terrain = entry.payload.terrainElevationMeters {
+                            Text("地形 \(entry.payload.unit.formatPrecise(meters: terrain))")
+                                .font(.system(size: 11, weight: .medium).monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
             }
         }
         .containerBackground(for: .widget) {
             LinearGradient(
-                colors: [Color(white: 0.08), Color.black],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
+                colors: [Color(red: 0.14, green: 0.16, blue: 0.21), Color(red: 0.08, green: 0.09, blue: 0.13)],
+                startPoint: .top,
+                endPoint: .bottom
             )
         }
     }
@@ -230,14 +297,14 @@ struct AltiWidgetEntryView: View {
             HStack(spacing: 4) {
                 Image(systemName: "mountain.2.fill")
                     .font(.system(size: 10, weight: .semibold))
-                Text("海拔 · \(entry.payload.sourceTitle)")
+                Text(entry.payload.badgeTitle)
                     .font(.system(size: 11, weight: .semibold))
                     .lineLimit(1)
             }
             Text(entry.payload.formattedAltitude)
                 .font(.system(size: 22, weight: .semibold, design: .rounded).monospacedDigit())
                 .lineLimit(1)
-            Text(footerText)
+            Text(primaryFooterText)
                 .font(.system(size: 10).monospacedDigit())
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
@@ -246,19 +313,16 @@ struct AltiWidgetEntryView: View {
         .containerBackground(.clear, for: .widget)
     }
 
-    private var footerText: String {
+    private var primaryFooterText: String {
         if let note = entry.payload.statusNote, entry.payload.altitudeMeters == nil {
             return note
         }
         guard entry.payload.updatedAt > .distantPast else {
-            return "点右上角刷新"
+            return "轻点右上角更新"
         }
         let formatter = DateFormatter()
         formatter.dateFormat = "HH:mm"
         let timeStr = formatter.string(from: entry.payload.updatedAt)
-        if let acc = entry.payload.formattedAccuracy {
-            return "\(acc) · \(timeStr)"
-        }
         return "\(timeStr) 更新"
     }
 }
@@ -272,8 +336,8 @@ struct AltiAltitudeWidget: Widget {
         StaticConfiguration(kind: kind, provider: AltiWidgetProvider()) { entry in
             AltiWidgetEntryView(entry: entry)
         }
-        .configurationDisplayName("海拔仪表")
-        .description("零后台耗电海拔小组件，平时展示缓存，点刷新按钮单次定位更新。")
+        .configurationDisplayName("当前海拔")
+        .description("桌面随时看当前海拔，轻点即可刷新，后台不耗电。")
         .supportedFamilies([
             .systemSmall,
             .systemMedium,

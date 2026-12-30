@@ -23,9 +23,27 @@ data class WidgetAltitudeCache(
         return "${unit.formatInteger(meters)} ${unit.symbol}"
     }
 
+    fun formattedNumber(): String {
+        val meters = altitudeMeters ?: return "— —"
+        return unit.formatInteger(meters)
+    }
+
     fun formattedAccuracy(): String? {
         val acc = accuracyMeters?.takeIf { it >= 0.0 } ?: return null
         return unit.formatAccuracy(acc)
+    }
+
+    fun formattedCompactAccuracy(): String? {
+        val acc = accuracyMeters?.takeIf { it >= 0.0 } ?: return null
+        return unit.formatAccuracy(acc).replace(" ", "")
+    }
+
+    /** 桌面小组件顶部胶囊的简洁中文标识，避免出现英文缩写或技术术语 */
+    fun widgetBadgeTitle(): String = when (sourceTitle) {
+        AltitudeSource.FUSED_BAROMETER.title -> "气压海拔"
+        AltitudeSource.GPS_ONLY.title -> "卫星海拔"
+        AltitudeSource.TERRAIN_FALLBACK.title -> "地形海拔"
+        else -> "当前海拔"
     }
 }
 
@@ -125,12 +143,12 @@ object WidgetSnapshotStore {
         longitude = snapshot.longitude,
         updatedAtMillis = nowMillis,
         isRefreshing = false,
-        statusNote = if (snapshot.isIndoorTerrainFallback) "室内地形高程" else null
+        statusNote = if (snapshot.isIndoorTerrainFallback) "室内参考" else null
     )
 }
 
 /**
- * 纯函数单次刷新解算器（与主 App 完全一致的弱 GPS -> 地形 DEM 兜底规则，便于单元测试）
+ * 纯函数单次刷新解算器（与主 App 完全一致的弱 GPS -> 地形高程兜底规则，便于单元测试）
  */
 object WidgetAltitudeResolver {
     suspend fun resolveSingleShot(
@@ -160,7 +178,7 @@ object WidgetAltitudeResolver {
             )
         }
 
-        // 室内或弱 GPS（> 35m）：优先查询一次 DEM 地形高程
+        // 室内或弱 GPS（> 35m）：优先查询一次地形高程
         val terrainResult = runCatching {
             elevationRepository.fetchElevation(latitude, longitude, forceRefresh = false)
         }.getOrNull()
@@ -175,11 +193,11 @@ object WidgetAltitudeResolver {
                 longitude = longitude,
                 updatedAtMillis = nowMillis,
                 isRefreshing = false,
-                statusNote = "地形 DEM"
+                statusNote = "地形海拔"
             )
         }
 
-        // 离线兜底：若尚有弱 GPS 读数则使用，否则提示离线
+        // 离线兜底：若尚有弱 GPS 读数则使用，否则提示检查网络
         return if (gpsAltitudeMeters != null && (gpsVerticalAccuracyMeters ?: -1.0) >= 0.0) {
             WidgetAltitudeCache(
                 altitudeMeters = gpsAltitudeMeters,
@@ -190,7 +208,7 @@ object WidgetAltitudeResolver {
                 longitude = longitude,
                 updatedAtMillis = nowMillis,
                 isRefreshing = false,
-                statusNote = "离线弱信号"
+                statusNote = "信号较弱"
             )
         } else {
             WidgetAltitudeCache(
@@ -202,7 +220,7 @@ object WidgetAltitudeResolver {
                 longitude = longitude,
                 updatedAtMillis = nowMillis,
                 isRefreshing = false,
-                statusNote = "网络离线"
+                statusNote = "请检查网络"
             )
         }
     }

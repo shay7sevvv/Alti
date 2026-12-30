@@ -13,13 +13,17 @@
   - 读取 GPS 实时海拔、垂直/水平精度、经纬度与指南针航向（Android 14+ 自动优先读取均海平面 MSL 海拔）。
   - 读取手机内置气压计（iOS `CMAltimeter` / Android `Sensor.TYPE_PRESSURE`）实时大气压（`hPa`）与相对高度变化，上下楼梯实时响应。
   - 室内/峡谷 GPS 垂直精度不足时，自动结合地形 DEM 高程兜底并锚定气压计，同时估算 **离地高度（AGL）**。
+- **前后置海拔 & GPS 水印相机（Android CameraX + iOS AVFoundation）**
+  - 支持后置主摄与前置自拍一键切换、后置闪光灯循环、点击画面对焦测光；前置自拍自动保证水印文字正向不镜像。
+  - 取景器实时所见即所得，一键切换「极简悬浮 / 画廊底栏 / 户外胶囊」3 套水印风格，支持自由开关时间戳与航向。
+  - 拍完自动保存至系统相册（`Pictures/Alti` / iOS 照片），并同步写入标准 WGS-84 EXIF 经纬度与海拔标签，左下角缩略图可点击大图查看与系统分享。
+  - 仅在拍照页激活相机硬件，关闭页面即刻释放，严格零后台耗电。
 - **地图地形选点与一键校准**
   - 免第三方付费 API Key：内置 **Open-Meteo Copernicus 90m DEM**（主源）+ **Open-Elevation**（备用源）+ 40m 空间缓存。
-  - iOS 采用深色 3D Apple Maps；Android 采用 OSMDroid 暗/亮切换地图；双端均支持拖动屏幕中央十字准星查询全球任意点地形高程并**一键校准气压计**。
-- **零常驻耗电桌面小组件（iOS WidgetKit + Android Material 3 AppWidget）**
-  - 平时桌面静止只读本地共享缓存（`0%` 后台常驻 GPS 耗电）；
-  - 点击小组件右上角「刷新」按钮时，仅执行**单次定位（Single-Shot，最多 7 秒拿完即关闭硬件）+ DEM 地形高程兜底**，刷新后立刻休眠。
-  - iOS 支持主屏小/中号（`systemSmall` / `systemMedium`）与锁屏（`accessoryCircular` / `accessoryRectangular`）；Android 支持 Android 12+ Material You 壁纸动态取色与自由缩放。
+  - iOS 采用深色 3D Apple Maps；Android 支持 **OpenTopoMap 等高线地形 / Esri 卫星影像 / 暗色底图**三图层切换；双端均支持拖动屏幕中央十字准星查询全球任意点地形高程并**一键校准气压计**。
+- **省电桌面小组件（iOS WidgetKit + Android Material 3 AppWidget）**
+  - 平时桌面静止只读本地缓存（`0%` 后台定位耗电），轻点右上角刷新按钮执行单次定位（最多 7 秒拿完即停）+ 地形高程兜底。
+  - iOS 支持主屏 2×2 / 4×2 与锁屏圆形/矩形；Android 支持 Material You 壁纸动态取色、2×2 / 4×2 自适应排版与主流国产 ROM（ColorOS / HyperOS / OriginOS / HarmonyOS / One UI）一键添加引导。
 - **专业校准面板**
   - 一键用当前地图地形高程校准 / 一键用 GPS 读数校准
   - 手动输入已知海拔（如山顶界碑）

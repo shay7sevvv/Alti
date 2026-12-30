@@ -10,6 +10,7 @@ struct ContentView: View {
 
     @State private var showCalibrationSheet = false
     @State private var showFullScreenMap = false
+    @State private var showWatermarkCamera = false
     @Namespace private var glassNamespace
 
     private let compassRed = Color(red: 1.0, green: 0.27, blue: 0.23)
@@ -62,6 +63,13 @@ struct ContentView: View {
                     .accessibilityLabel("切换海拔单位")
 
                     Button {
+                        showWatermarkCamera = true
+                    } label: {
+                        Label("水印拍照", systemImage: "camera.fill")
+                    }
+                    .accessibilityLabel("打开海拔水印相机")
+
+                    Button {
                         showCalibrationSheet = true
                     } label: {
                         Label("校准", systemImage: "scope")
@@ -79,6 +87,9 @@ struct ContentView: View {
         }
         .fullScreenCover(isPresented: $showFullScreenMap) {
             FullScreenMapElevationView(viewModel: viewModel)
+        }
+        .fullScreenCover(isPresented: $showWatermarkCamera) {
+            WatermarkCameraView(viewModel: viewModel)
         }
         .onAppear {
             viewModel.start()

@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.Terrain
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -37,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.alti.android.camera.WatermarkCameraScreen
 import com.alti.android.data.AltitudeMath
 import com.alti.android.model.AltitudeUnit
 import com.alti.android.ui.AltimeterViewModel
@@ -44,9 +46,10 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /**
- * Material 3 应用根框架（v1.0.1 一屏零遮挡布局）：
- * - 左对齐平衡 TopAppBar：左侧航向，右侧紧凑 m/ft 切换 + 校准入口（彻底移除遮挡卡片的右下角 FAB）
+ * Material 3 应用根框架（v1.2.0）：
+ * - 左对齐平衡 TopAppBar：左侧航向，右侧紧凑 m/ft 切换 + 水印相机入口 + 校准/小组件入口
  * - 底部 Material 3 NavigationBar：海拔仪 / 地形图
+ * - 水印相机采用全屏沉浸模式，退出即彻底释放摄像头硬件（零后台耗电）
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -57,9 +60,18 @@ fun AltiAppRoot(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var showCalibrationSheet by rememberSaveable { mutableStateOf(false) }
+    var showWatermarkCamera by rememberSaveable { mutableStateOf(false) }
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+
+    if (showWatermarkCamera) {
+        WatermarkCameraScreen(
+            uiState = uiState,
+            onClose = { showWatermarkCamera = false }
+        )
+        return
+    }
 
     Scaffold(
         topBar = {
@@ -99,6 +111,17 @@ fun AltiAppRoot(
                             selectedUnit = uiState.unit,
                             onSelect = { viewModel.setUnit(it) }
                         )
+
+                        FilledTonalIconButton(
+                            onClick = { showWatermarkCamera = true },
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PhotoCamera,
+                                contentDescription = "海拔水印拍照",
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
 
                         FilledTonalIconButton(
                             onClick = { showCalibrationSheet = true },

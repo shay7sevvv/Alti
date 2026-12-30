@@ -12,7 +12,10 @@ import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
 import android.os.Build
+import android.os.Bundle
 import android.os.CancellationSignal
+import android.util.TypedValue
+import android.view.View
 import android.widget.RemoteViews
 import androidx.core.content.ContextCompat
 import com.alti.android.MainActivity
@@ -36,10 +39,10 @@ enum class PinWidgetOutcome {
 }
 
 /**
- * Material 3 零常驻耗电桌面小组件：
- * - updatePeriodMillis = 0，后台绝不定时唤醒 GPS；
- * - 平时静止仅展示 SharedPreferences 缓存；
- * - 点击右上角「刷新」按钮时执行一次单次定位（Single-Shot，限时 7 秒拿完即停）+ 查询 DEM 高程，刷新完毕立刻休眠。
+ * Material 3 省电桌面小组件：
+ * - updatePeriodMillis = 0，平时不唤醒定位硬件，不消耗后台电量；
+ * - 轻点右上角「刷新」按钮执行单次定位（限时 7 秒拿完即停）并结合地形数据更新；
+ * - 支持 2×2 紧凑卡片与 4×2 宽屏卡片自适应切换。
  */
 class AltiWidgetProvider : AppWidgetProvider() {
 
@@ -50,8 +53,21 @@ class AltiWidgetProvider : AppWidgetProvider() {
     ) {
         val cache = WidgetSnapshotStore.load(context)
         for (widgetId in appWidgetIds) {
-            appWidgetManager.updateAppWidget(widgetId, buildRemoteViews(context, cache))
+            val isWide = isWideWidget(appWidgetManager.getAppWidgetOptions(widgetId))
+            appWidgetManager.updateAppWidget(widgetId, buildRemoteViews(context, cache, isWide))
         }
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle
+    ) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
+        val cache = WidgetSnapshotStore.load(context)
+        val isWide = isWideWidget(newOptions)
+        appWidgetManager.updateAppWidget(appWidgetId, buildRemoteViews(context, cache, isWide))
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -81,16 +97,16 @@ class AltiWidgetProvider : AppWidgetProvider() {
         if (!hasPerm) {
             WidgetSnapshotStore.save(
                 context,
-                existing.copy(isRefreshing = false, statusNote = "点此打开授权定位")
+                existing.copy(isRefreshing = false, statusNote = "点此开启定位权限")
             )
             refreshAllWidgets(context)
             return
         }
 
-        // 1. 立即反馈“刷新中”状态
+        // 1. 立即反馈更新中状态
         WidgetSnapshotStore.save(
             context,
-            existing.copy(isRefreshing = true, statusNote = "单次定位中...")
+            existing.copy(isRefreshing = true, statusNote = "正在更新海拔…")
         )
         refreshAllWidgets(context)
 
@@ -101,7 +117,7 @@ class AltiWidgetProvider : AppWidgetProvider() {
                 context,
                 existing.copy(
                     isRefreshing = false,
-                    statusNote = if (existing.altitudeMeters != null) "未获取到新定位 · 已保留缓存" else "请到窗边或室外重试"
+                    statusNote = if (existing.altitudeMeters != null) "暂未定位 · 保留上次" else "信号弱，到窗边试试"
                 )
             )
             refreshAllWidgets(context)
@@ -121,7 +137,7 @@ class AltiWidgetProvider : AppWidgetProvider() {
             else -> null
         }
 
-        // 3. 解算（弱 GPS 自动查 DEM 地形高程）
+        // 3. 解算（弱信号自动回落到地形高程）
         val updated = WidgetAltitudeResolver.resolveSingleShot(
             latitude = location.latitude,
             longitude = location.longitude,
@@ -171,7 +187,7 @@ class AltiWidgetProvider : AppWidgetProvider() {
             }
         }
 
-        // 兜底读取系统最新缓存位置（0 额外定位耗电）
+        // 兜底读取系统最新已知位置（无额外定位耗电）
         val candidates = listOf(
             LocationManager.GPS_PROVIDER,
             LocationManager.NETWORK_PROVIDER,
@@ -197,6 +213,13 @@ class AltiWidgetProvider : AppWidgetProvider() {
     companion object {
         const val ACTION_REFRESH_ALTITUDE = "com.alti.android.widget.ACTION_REFRESH_ALTITUDE"
         const val ACTION_WIDGET_PINNED = "com.alti.android.widget.ACTION_WIDGET_PINNED"
+        private const val WIDE_WIDGET_MIN_WIDTH_DP = 220
+
+        private fun isWideWidget(options: Bundle?): Boolean {
+            if (options == null) return false
+            val minWidthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
+            return minWidthDp >= WIDE_WIDGET_MIN_WIDTH_DP
+        }
 
         fun refreshAllWidgets(context: Context) {
             val appContext = context.applicationContext
@@ -205,9 +228,9 @@ class AltiWidgetProvider : AppWidgetProvider() {
             val ids = manager.getAppWidgetIds(component)
             if (ids.isEmpty()) return
             val cache = WidgetSnapshotStore.load(appContext)
-            val views = buildRemoteViews(appContext, cache)
             for (id in ids) {
-                manager.updateAppWidget(id, views)
+                val isWide = isWideWidget(manager.getAppWidgetOptions(id))
+                manager.updateAppWidget(id, buildRemoteViews(appContext, cache, isWide))
             }
         }
 
@@ -248,28 +271,63 @@ class AltiWidgetProvider : AppWidgetProvider() {
             return if (ok) PinWidgetOutcome.REQUESTED else PinWidgetOutcome.UNSUPPORTED
         }
 
-        private fun buildRemoteViews(context: Context, cache: WidgetAltitudeCache): RemoteViews {
-            val views = RemoteViews(context.packageName, R.layout.widget_alti)
+        private fun buildRemoteViews(
+            context: Context,
+            cache: WidgetAltitudeCache,
+            isWide: Boolean
+        ): RemoteViews {
+            val layoutId = if (isWide) R.layout.widget_alti_wide else R.layout.widget_alti
+            val views = RemoteViews(context.packageName, layoutId)
 
-            // 主海拔大号读数
-            views.setTextViewText(R.id.widget_altitude_value, cache.formattedAltitude())
+            // 顶部胶囊来源标识（简洁友好中文）
+            views.setTextViewText(R.id.widget_source_label, cache.widgetBadgeTitle())
 
-            // 顶部来源胶囊
-            views.setTextViewText(R.id.widget_source_label, cache.sourceTitle)
+            // 中央主海拔数字 + 独立基线对齐单位（按字符长度精准适配字号，杜绝各 ROM 截断）
+            val numberText = cache.formattedNumber()
+            views.setTextViewText(R.id.widget_altitude_number, numberText)
+            val heroSizeSp = when {
+                cache.altitudeMeters == null -> if (isWide) 36f else 30f
+                numberText.length <= 5 -> if (isWide) 42f else 35f
+                numberText.length == 6 -> if (isWide) 36f else 29f
+                else -> if (isWide) 30f else 24f
+            }
+            views.setTextViewTextSize(
+                R.id.widget_altitude_number,
+                TypedValue.COMPLEX_UNIT_SP,
+                heroSizeSp
+            )
 
-            // 底部副标题：刷新中 / 精度 + 更新时间
-            val footer = when {
-                cache.isRefreshing -> cache.statusNote ?: "单次定位中..."
-                cache.statusNote != null && cache.altitudeMeters == null -> cache.statusNote
+            if (cache.altitudeMeters != null) {
+                views.setTextViewText(R.id.widget_altitude_unit, cache.unit.symbol)
+                views.setViewVisibility(R.id.widget_altitude_unit, View.VISIBLE)
+            } else {
+                views.setViewVisibility(R.id.widget_altitude_unit, View.GONE)
+            }
+
+            // 底部左侧状态/更新时间 + 右侧精度角标
+            val isTransientNote = cache.isRefreshing ||
+                (cache.statusNote != null && (cache.altitudeMeters == null || cache.statusNote.contains("暂未定位") || cache.statusNote.contains("权限")))
+
+            val footerText = when {
+                cache.isRefreshing -> cache.statusNote ?: "正在更新海拔…"
+                isTransientNote -> cache.statusNote ?: "轻点右上角更新"
                 cache.updatedAtMillis > 0L -> {
                     val timeStr = SimpleDateFormat("HH:mm", Locale.getDefault())
                         .format(Date(cache.updatedAtMillis))
-                    val accStr = cache.formattedAccuracy()
-                    if (accStr != null) "$accStr · $timeStr" else "$timeStr 更新"
+                    "$timeStr 更新"
                 }
-                else -> "点右上角刷新"
+                else -> if (isWide) "轻点右侧更新海拔" else "轻点右上角更新"
             }
-            views.setTextViewText(R.id.widget_footer_text, footer)
+            views.setTextViewText(R.id.widget_footer_text, footerText)
+
+            val accCompact = cache.formattedCompactAccuracy()
+            if (!isTransientNote && cache.altitudeMeters != null && accCompact != null) {
+                val accText = if (isWide) "精度 $accCompact" else accCompact
+                views.setTextViewText(R.id.widget_accuracy_badge, accText)
+                views.setViewVisibility(R.id.widget_accuracy_badge, View.VISIBLE)
+            } else {
+                views.setViewVisibility(R.id.widget_accuracy_badge, View.GONE)
+            }
 
             // 点击整个卡片主体 -> 打开主 App
             val openAppIntent = Intent(context, MainActivity::class.java).apply {
@@ -283,7 +341,7 @@ class AltiWidgetProvider : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.widget_root, openPending)
 
-            // 点击右上角刷新按钮 -> 触发零常驻单次刷新
+            // 点击右上角刷新按钮 -> 触发省电单次更新
             val refreshIntent = Intent(context, AltiWidgetProvider::class.java).apply {
                 action = ACTION_REFRESH_ALTITUDE
             }

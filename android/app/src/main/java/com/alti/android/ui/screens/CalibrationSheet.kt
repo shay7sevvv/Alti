@@ -113,7 +113,7 @@ fun CalibrationBottomSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "桌面小组件 · 零常驻耗电",
+                            text = "桌面小组件 · 省电不打扰",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -225,7 +225,7 @@ fun CalibrationBottomSheet(
                     Spacer(modifier = Modifier.width(8.dp))
                     val label = uiState.snapshot.terrainElevationMeters?.let {
                         "用当前地形高程校准 (${uiState.unit.formatPrecise(it)})"
-                    } ?: "正在获取当前地形 DEM 高程..."
+                    } ?: "正在获取当前地形海拔…"
                     Text(label)
                 }
 

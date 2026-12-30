@@ -59,48 +59,48 @@ object OemWidgetAdapter {
         return when (family) {
             DeviceOemFamily.COLOR_OS -> OemWidgetGuide(
                 family = family,
-                summary = "ColorOS 默认桌面「卡片中心」会折叠第三方安卓小组件；若一键添加无弹窗，可先开启「创建桌面快捷方式」权限，或直接点下方按钮唤起原生小组件列表。",
-                manualPath = "手动路径：双指捏合桌面 → 左上角「+」→ 滑到最底部「原生小组件 / 插件」→ 海拔",
-                permissionButtonLabel = "前往权限页开启「创建桌面快捷方式」",
+                summary = "添加到桌面后平时不耗电，轻点右上角即可更新海拔。如果一键添加没有弹出确认框，可以直接打开系统的「原生小组件」列表添加。",
+                manualPath = "手动添加：双指捏合桌面 → 点左上角「+」→ 滑到底部「原生小组件 / 插件」→ 海拔",
+                permissionButtonLabel = "去开启「创建桌面快捷方式」权限",
                 supportsDirectAndroidWidgetPicker = true
             )
 
             DeviceOemFamily.HYPER_OS -> OemWidgetGuide(
                 family = family,
-                summary = "小米 / 澎湃 OS 侧载应用默认关闭「桌面快捷方式」权限，需先开启后「一键添加到桌面」才会静默生效。",
-                manualPath = "手动路径：双指捏合桌面 → 添加小部件 → 顶部「全部」→ 最底部「安卓小部件」→ 海拔",
-                permissionButtonLabel = "前往权限页开启「桌面快捷方式」",
+                summary = "添加到桌面后平时不耗电，轻点右上角即可更新海拔。小米手机需先开启「桌面快捷方式」权限，才能一键添加到桌面。",
+                manualPath = "手动添加：双指捏合桌面 → 添加小部件 → 顶部「全部」→ 底部「安卓小部件」→ 海拔",
+                permissionButtonLabel = "去开启「桌面快捷方式」权限",
                 supportsDirectAndroidWidgetPicker = false
             )
 
             DeviceOemFamily.ORIGIN_OS -> OemWidgetGuide(
                 family = family,
-                summary = "OriginOS 默认仅允许系统认证原子组件直接推送到桌面；若一键添加未生效，请从桌面「原子组件」最底部的安卓小组件入口添加。",
-                manualPath = "手动路径：双指捏合桌面 → 原子组件 → 滑到最底部「安卓小组件 / 经典微件」→ 海拔",
-                permissionButtonLabel = "前往权限页检查「桌面快捷方式」",
+                summary = "添加到桌面后平时不耗电，轻点右上角即可更新海拔。如果一键添加没有反应，可在桌面「原子组件」最底部找到「海拔」手动添加。",
+                manualPath = "手动添加：双指捏合桌面 → 原子组件 → 滑到底部「安卓小组件 / 经典微件」→ 海拔",
+                permissionButtonLabel = "检查「桌面快捷方式」权限",
                 supportsDirectAndroidWidgetPicker = false
             )
 
             DeviceOemFamily.HARMONY_MAGIC_OS -> OemWidgetGuide(
                 family = family,
-                summary = "华为 / 荣耀桌面一键添加前请确保当前桌面页面留有 2×2 空位，否则系统会提示当前页空间不足。",
-                manualPath = "手动路径：双指捏合桌面 → 服务卡片 → 最底部「窗口小工具」→ 海拔",
-                permissionButtonLabel = "前往权限页检查「创建桌面快捷方式」",
+                summary = "添加到桌面后平时不耗电，轻点右上角即可更新海拔。添加前请先确认当前桌面页面留有 2×2 空位。",
+                manualPath = "手动添加：双指捏合桌面 → 服务卡片 → 底部「窗口小工具」→ 海拔",
+                permissionButtonLabel = "检查「创建桌面快捷方式」权限",
                 supportsDirectAndroidWidgetPicker = false
             )
 
             DeviceOemFamily.ONE_UI -> OemWidgetGuide(
                 family = family,
-                summary = "点击「一键添加到手机桌面」后在系统弹窗确认即可，也可直接在桌面小组件列表中搜索「海拔」。",
-                manualPath = "手动路径：长按桌面空白处 → 小组件 → 搜索「海拔」拖到桌面",
+                summary = "添加到桌面后平时不耗电，轻点右上角即可更新海拔。点击下方按钮并在系统弹窗中确认即可。",
+                manualPath = "手动添加：长按桌面空白处 → 小组件 → 搜索「海拔」拖到桌面",
                 permissionButtonLabel = null,
                 supportsDirectAndroidWidgetPicker = false
             )
 
             DeviceOemFamily.STANDARD_ANDROID -> OemWidgetGuide(
                 family = family,
-                summary = "点击「一键添加到手机桌面」后在系统弹窗中确认即可添加，零后台常驻耗电。",
-                manualPath = "手动路径：长按桌面空白处 → 微件 / 小组件 → 找到「海拔」拖到桌面",
+                summary = "添加到桌面后平时不耗电，轻点右上角即可更新海拔。点击下方按钮并在系统弹窗中确认即可。",
+                manualPath = "手动添加：长按桌面空白处 → 小组件 → 找到「海拔」拖到桌面",
                 permissionButtonLabel = null,
                 supportsDirectAndroidWidgetPicker = false
             )

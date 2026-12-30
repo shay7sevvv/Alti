@@ -1,9 +1,15 @@
 <resources>
     <!-- Android 12+ Material You Dynamic Color (Light) -->
-    <color name="widget_surface">@android:color/system_neutral1_50</color>
+    <color name="widget_surface_top">@android:color/system_neutral1_10</color>
+    <color name="widget_surface_bottom">@android:color/system_neutral1_100</color>
+    <color name="widget_stroke">#160F172A</color>
+    <color name="widget_pill_bg">@android:color/system_neutral2_100</color>
     <color name="widget_on_surface">@android:color/system_neutral1_900</color>
     <color name="widget_on_surface_variant">@android:color/system_neutral2_700</color>
     <color name="widget_button_bg">@android:color/system_accent1_100</color>
     <color name="widget_button_fg">@android:color/system_accent1_900</color>
     <color name="widget_accent">#FF453A</color>
+    <color name="widget_topo_fill">#0D1E293B</color>
+    <color name="widget_topo_line">#1C1E293B</color>
+    <color name="widget_horizon_line">#141E293B</color>
 </resources>

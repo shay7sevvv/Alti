@@ -9,8 +9,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.9"
-    MARKETING_VERSION: "1.1.0"
-    CURRENT_PROJECT_VERSION: "3"
+    MARKETING_VERSION: "1.2.0"
+    CURRENT_PROJECT_VERSION: "4"
     TARGETED_DEVICE_FAMILY: "1"
     SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
 
@@ -30,6 +30,8 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: "海拔"
         INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "需要访问您的位置以获取实时 GPS 海拔、经纬度，并在地图上显示当前地形高程。"
         INFOPLIST_KEY_NSMotionUsageDescription: "需要访问气压计传感器以实现高精度相对海拔追踪与实时大气压监测。"
+        INFOPLIST_KEY_NSCameraUsageDescription: "需要使用相机拍摄照片，并在画面上叠加当前海拔与 GPS 位置水印。"
+        INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: "需要保存带有海拔与 GPS 水印的照片到您的系统相册。"
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait"

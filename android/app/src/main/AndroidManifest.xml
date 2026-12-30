@@ -41,6 +41,7 @@
             </intent-filter>
             <intent-filter>
                 <action android:name="com.alti.android.widget.ACTION_REFRESH_ALTITUDE" />
+                <action android:name="com.alti.android.widget.ACTION_WIDGET_PINNED" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

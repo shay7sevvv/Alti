@@ -17,6 +17,7 @@ import androidx.compose.material.icons.automirrored.rounded.AddToHomeScreen
 import androidx.compose.material.icons.rounded.Landscape
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -44,11 +45,12 @@ import androidx.compose.ui.unit.dp
 import com.alti.android.data.AltitudeMath
 import com.alti.android.model.CalibrationState
 import com.alti.android.ui.AltimeterUiState
+import com.alti.android.widget.OemWidgetAdapter
 import java.util.Locale
 
 /**
  * Material 3 ModalBottomSheet 校准与快捷面板：
- * 一键添加到桌面小组件 / 一键地形校准 / 一键 GPS 校准 / 手动输入海拔 / QNH 海平面气压滑块 / 恢复默认融合
+ * 全品牌自适应桌面小组件入口 / 一键地形校准 / 一键 GPS 校准 / 手动输入海拔 / QNH 海平面气压滑块 / 恢复默认融合
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -56,6 +58,7 @@ fun CalibrationBottomSheet(
     uiState: AltimeterUiState,
     onDismiss: () -> Unit,
     onPinWidget: () -> Unit,
+    onOpenDirectWidgetPicker: () -> Unit,
     onOpenWidgetPermissions: () -> Unit,
     onCalibrateTerrain: () -> Unit,
     onCalibrateGps: () -> Unit,
@@ -64,6 +67,7 @@ fun CalibrationBottomSheet(
     onResetCalibration: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val oemGuide = remember { OemWidgetAdapter.guideFor() }
     val initialAltText = remember(uiState.snapshot.displayAltitudeMeters, uiState.unit) {
         uiState.snapshot.displayAltitudeMeters?.let {
             String.format(Locale.US, "%.1f", uiState.unit.convertFromMeters(it))
@@ -93,7 +97,7 @@ fun CalibrationBottomSheet(
                 color = MaterialTheme.colorScheme.onSurface
             )
 
-            // 一键添加到桌面小组件（适配小米 HyperOS/MIUI 桌面快捷方式权限与手动路径）
+            // 全主流厂商自适应桌面小组件入口（ColorOS / HyperOS / OriginOS / HarmonyOS / One UI / 原生）
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
@@ -103,13 +107,24 @@ fun CalibrationBottomSheet(
                     modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "桌面小组件 · 零常驻耗电",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = oemGuide.family.displayName,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     Text(
-                        text = "桌面小组件 · 零常驻耗电",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        text = "平时只展示缓存海拔，点右上角按钮单次定位刷新。小米/澎湃/Redmi 机型需先在权限页开启「桌面快捷方式」，一键添加才会生效。",
+                        text = oemGuide.summary,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -124,19 +139,34 @@ fun CalibrationBottomSheet(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("一键添加到手机桌面")
                     }
-                    OutlinedButton(
-                        onClick = {
-                            onOpenWidgetPermissions()
-                            onDismiss()
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Rounded.Settings, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("开启「桌面快捷方式」权限")
+                    if (oemGuide.supportsDirectAndroidWidgetPicker) {
+                        FilledTonalButton(
+                            onClick = {
+                                onOpenDirectWidgetPicker()
+                                onDismiss()
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Rounded.Widgets, contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("直达系统「原生小组件」列表")
+                        }
+                    }
+                    oemGuide.permissionButtonLabel?.let { permLabel ->
+                        OutlinedButton(
+                            onClick = {
+                                onOpenWidgetPermissions()
+                                onDismiss()
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Rounded.Settings, contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(permLabel)
+                        }
                     }
                     Text(
-                        text = "手动入口：桌面双指捏合 → 添加小部件 → 顶部「全部」→ 底部「安卓小部件」→ 海拔",
+                        text = oemGuide.manualPath,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

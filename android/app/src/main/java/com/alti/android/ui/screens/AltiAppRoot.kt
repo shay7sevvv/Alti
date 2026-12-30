@@ -165,8 +165,17 @@ fun AltiAppRoot(
         CalibrationBottomSheet(
             uiState = uiState,
             onDismiss = { showCalibrationSheet = false },
+            onOpenDirectWidgetPicker = {
+                val opened = com.alti.android.widget.OemWidgetAdapter.openColorOsAndroidWidgetPicker(context)
+                if (!opened) {
+                    val guide = com.alti.android.widget.OemWidgetAdapter.guideFor()
+                    scope.launch {
+                        snackbarHostState.showSnackbar(guide.manualPath)
+                    }
+                }
+            },
             onOpenWidgetPermissions = {
-                com.alti.android.widget.AltiWidgetProvider.openShortcutPermissionSettings(context)
+                com.alti.android.widget.OemWidgetAdapter.openAppPermissionSettings(context)
             },
             onPinWidget = {
                 // 先同步最新快照，保证刚添加到桌面的小组件立即显示当前海拔
@@ -179,34 +188,45 @@ fun AltiAppRoot(
                         )
                     )
                 }
+                val guide = com.alti.android.widget.OemWidgetAdapter.guideFor()
                 val beforeCount = com.alti.android.widget.AltiWidgetProvider.currentWidgetCount(context)
                 val outcome = com.alti.android.widget.AltiWidgetProvider.requestPinWidget(context)
                 scope.launch {
                     when (outcome) {
-                        com.alti.android.widget.PinWidgetOutcome.NEEDS_MIUI_SHORTCUT_PERMISSION -> {
+                        com.alti.android.widget.PinWidgetOutcome.NEEDS_SHORTCUT_PERMISSION -> {
                             val res = snackbarHostState.showSnackbar(
                                 message = "请先开启「桌面快捷方式」权限，再一键添加小组件",
                                 actionLabel = "去开启",
                                 duration = androidx.compose.material3.SnackbarDuration.Long
                             )
                             if (res == androidx.compose.material3.SnackbarResult.ActionPerformed) {
-                                com.alti.android.widget.AltiWidgetProvider.openShortcutPermissionSettings(context)
+                                com.alti.android.widget.OemWidgetAdapter.openAppPermissionSettings(context)
                             }
                         }
 
                         com.alti.android.widget.PinWidgetOutcome.REQUESTED -> {
-                            kotlinx.coroutines.delay(550L)
+                            kotlinx.coroutines.delay(650L)
                             val afterCount = com.alti.android.widget.AltiWidgetProvider.currentWidgetCount(context)
                             if (afterCount > beforeCount) {
-                                snackbarHostState.showSnackbar("已直接添加到手机桌面，返回主屏幕即可看到")
-                            } else if (com.alti.android.widget.AltiWidgetProvider.isXiaomiDevice()) {
+                                snackbarHostState.showSnackbar("已添加到手机桌面，返回主屏幕即可看到")
+                            } else if (guide.supportsDirectAndroidWidgetPicker) {
+                                // ColorOS（OPPO / 一加 / 真我）：若系统未弹出确认框，提供一键直达原生小组件抽屉
                                 val res = snackbarHostState.showSnackbar(
-                                    message = "小米/澎湃需开启「桌面快捷方式」权限，或在桌面「安卓小部件」中手动添加",
+                                    message = "若未弹出添加确认框，可一键直达系统「原生小组件」列表添加",
+                                    actionLabel = "打开列表",
+                                    duration = androidx.compose.material3.SnackbarDuration.Long
+                                )
+                                if (res == androidx.compose.material3.SnackbarResult.ActionPerformed) {
+                                    com.alti.android.widget.OemWidgetAdapter.openColorOsAndroidWidgetPicker(context)
+                                }
+                            } else if (guide.permissionButtonLabel != null) {
+                                val res = snackbarHostState.showSnackbar(
+                                    message = "若未弹出确认框，请先开启「创建桌面快捷方式」权限或从桌面小组件列表添加",
                                     actionLabel = "去开启",
                                     duration = androidx.compose.material3.SnackbarDuration.Long
                                 )
                                 if (res == androidx.compose.material3.SnackbarResult.ActionPerformed) {
-                                    com.alti.android.widget.AltiWidgetProvider.openShortcutPermissionSettings(context)
+                                    com.alti.android.widget.OemWidgetAdapter.openAppPermissionSettings(context)
                                 }
                             } else {
                                 snackbarHostState.showSnackbar("已请求添加到桌面，请在系统弹窗中确认")
@@ -214,7 +234,14 @@ fun AltiAppRoot(
                         }
 
                         com.alti.android.widget.PinWidgetOutcome.UNSUPPORTED -> {
-                            snackbarHostState.showSnackbar("请在桌面双指捏合 → 添加小部件 →「全部」→ 底部「安卓小部件」中选择「海拔」")
+                            if (guide.supportsDirectAndroidWidgetPicker) {
+                                val opened = com.alti.android.widget.OemWidgetAdapter.openColorOsAndroidWidgetPicker(context)
+                                if (!opened) {
+                                    snackbarHostState.showSnackbar(guide.manualPath)
+                                }
+                            } else {
+                                snackbarHostState.showSnackbar(guide.manualPath)
+                            }
                         }
                     }
                 }

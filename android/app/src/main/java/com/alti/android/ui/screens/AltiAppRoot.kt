@@ -159,10 +159,32 @@ fun AltiAppRoot(
         }
     }
 
+    val context = androidx.compose.ui.platform.LocalContext.current
+
     if (showCalibrationSheet) {
         CalibrationBottomSheet(
             uiState = uiState,
             onDismiss = { showCalibrationSheet = false },
+            onPinWidget = {
+                // 先同步最新快照，保证刚添加到桌面的小组件立即显示当前海拔
+                if (uiState.snapshot.displayAltitudeMeters != null) {
+                    com.alti.android.widget.WidgetSnapshotStore.save(
+                        context,
+                        com.alti.android.widget.WidgetSnapshotStore.fromAppSnapshot(
+                            uiState.snapshot,
+                            uiState.unit
+                        )
+                    )
+                }
+                val launched = com.alti.android.widget.AltiWidgetProvider.requestPinWidget(context)
+                scope.launch {
+                    if (launched) {
+                        snackbarHostState.showSnackbar("已请求添加到桌面，请在系统弹窗中确认")
+                    } else {
+                        snackbarHostState.showSnackbar("请在桌面长按 → 小部件 → 最底部「安卓小部件」中选择「海拔」")
+                    }
+                }
+            },
             onCalibrateTerrain = {
                 if (viewModel.calibrateToTerrain()) {
                     scope.launch { snackbarHostState.showSnackbar("已用当前地形高程校准") }

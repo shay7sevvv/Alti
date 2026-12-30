@@ -54,37 +54,44 @@ import org.osmdroid.config.Configuration
 import org.osmdroid.events.MapListener
 import org.osmdroid.events.ScrollEvent
 import org.osmdroid.events.ZoomEvent
-import org.osmdroid.tileprovider.tilesource.XYTileSource
+import org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase
 import org.osmdroid.util.GeoPoint
+import org.osmdroid.util.MapTileIndex
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
 
-private val CartoDarkMatterTiles = XYTileSource(
-    "CartoDarkMatter",
+/**
+ * Esri World Dark/Light Gray Canvas（WGS84，免 API Key，无水印，内置清晰中英双语路名，有效缩放级别 0..16）。
+ * 注意 ArcGIS REST 瓦片顺序为 {z}/{y}/{x}。
+ */
+private class EsriCanvasTileSource(
+    name: String,
+    baseUrl: String
+) : OnlineTileSourceBase(
+    name,
     0,
-    19,
+    16,
     256,
-    ".png",
-    arrayOf(
-        "https://a.basemaps.cartocdn.com/dark_all/",
-        "https://b.basemaps.cartocdn.com/dark_all/",
-        "https://c.basemaps.cartocdn.com/dark_all/"
-    ),
-    "© OpenStreetMap contributors © CARTO"
+    "",
+    arrayOf(baseUrl),
+    "© Esri, HERE, Garmin, OpenStreetMap"
+) {
+    override fun getTileURLString(pMapTileIndex: Long): String {
+        val zoom = MapTileIndex.getZoom(pMapTileIndex)
+        val x = MapTileIndex.getX(pMapTileIndex)
+        val y = MapTileIndex.getY(pMapTileIndex)
+        return "$baseUrl$zoom/$y/$x"
+    }
+}
+
+private val EsriDarkGrayTiles = EsriCanvasTileSource(
+    name = "EsriDarkGrayCanvas",
+    baseUrl = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/"
 )
 
-private val CartoVoyagerTiles = XYTileSource(
-    "CartoVoyager",
-    0,
-    19,
-    256,
-    ".png",
-    arrayOf(
-        "https://a.basemaps.cartocdn.com/rastertiles/voyager/",
-        "https://b.basemaps.cartocdn.com/rastertiles/voyager/",
-        "https://c.basemaps.cartocdn.com/rastertiles/voyager/"
-    ),
-    "© OpenStreetMap contributors © CARTO"
+private val EsriLightGrayTiles = EsriCanvasTileSource(
+    name = "EsriLightGrayCanvas",
+    baseUrl = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/"
 )
 
 private fun createUserLocationDotDrawable(context: Context): BitmapDrawable {
@@ -121,7 +128,7 @@ private fun createUserLocationDotDrawable(context: Context): BitmapDrawable {
 
 /**
  * Material 3 交互式地形高程探索屏：
- * - 原生 CartoDB Dark Matter / Voyager 深浅矢量风底图（无反色发紫/水体变棕问题）
+ * - 原生 Esri World Dark/Light Gray Canvas 深浅专业底图（免 Key、无水印、双语路名）
  * - 极简蓝点定位标 + 屏幕中央十字准星 + 底部悬浮 HUD
  */
 @Composable
@@ -145,19 +152,22 @@ fun TerrainMapScreen(
     val userDotDrawable = remember { createUserLocationDotDrawable(context) }
 
     val mapView = remember {
-        Configuration.getInstance().userAgentValue = context.packageName
+        Configuration.getInstance().userAgentValue = "AltiAndroid/1.1.1 (${context.packageName})"
         MapView(context).apply {
-            setTileSource(if (uiState.useDarkMapTiles) CartoDarkMatterTiles else CartoVoyagerTiles)
+            setTileSource(if (uiState.useDarkMapTiles) EsriDarkGrayTiles else EsriLightGrayTiles)
+            isTilesScaledToDpi = true
+            minZoomLevel = 3.0
+            maxZoomLevel = 16.0
             setMultiTouchControls(true)
             controller.setZoom(14.5)
             controller.setCenter(GeoPoint(defaultLat, defaultLon))
         }
     }
 
-    // 切换真正的深色/浅色专业底图，避免 RGB 反色失真
+    // 切换真正的深色/浅色专业底图，避免 RGB 反色失真与 API Key 水印
     LaunchedEffect(uiState.useDarkMapTiles) {
         mapView.overlayManager.tilesOverlay.setColorFilter(null)
-        mapView.setTileSource(if (uiState.useDarkMapTiles) CartoDarkMatterTiles else CartoVoyagerTiles)
+        mapView.setTileSource(if (uiState.useDarkMapTiles) EsriDarkGrayTiles else EsriLightGrayTiles)
         mapView.invalidate()
     }
 

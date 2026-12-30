@@ -12,6 +12,7 @@ import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
 import android.os.Build
+import android.os.Bundle
 import android.os.CancellationSignal
 import android.widget.RemoteViews
 import androidx.core.content.ContextCompat
@@ -196,6 +197,26 @@ class AltiWidgetProvider : AppWidgetProvider() {
             for (id in ids) {
                 manager.updateAppWidget(id, views)
             }
+        }
+
+        /**
+         * 调起系统原生「添加到桌面小组件」弹窗（Android 8.0+）。
+         * 在小米 HyperOS / MIUI、OPPO ColorOS、vivo OriginOS 等默认隐藏「安卓小部件」的桌面上，
+         * 可一键直接添加，无需在系统小部件商店最底部翻找。
+         */
+        fun requestPinWidget(context: Context): Boolean {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+            val appContext = context.applicationContext
+            val manager = AppWidgetManager.getInstance(appContext)
+            if (!manager.isRequestPinAppWidgetSupported) return false
+            val provider = ComponentName(appContext, AltiWidgetProvider::class.java)
+            val preview = buildRemoteViews(appContext, WidgetSnapshotStore.load(appContext))
+            val extras = Bundle().apply {
+                putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW, preview)
+            }
+            return runCatching {
+                manager.requestPinAppWidget(provider, extras, null)
+            }.getOrDefault(false)
         }
 
         private fun buildRemoteViews(context: Context, cache: WidgetAltitudeCache): RemoteViews {

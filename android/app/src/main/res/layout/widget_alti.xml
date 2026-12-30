@@ -61,14 +61,12 @@
             android:id="@+id/widget_altitude_value"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:autoSizeMaxTextSize="34sp"
-            android:autoSizeMinTextSize="20sp"
-            android:autoSizeTextType="uniform"
+            android:ellipsize="end"
             android:fontFamily="sans-serif-light"
             android:maxLines="1"
             android:text="— —"
             android:textColor="@color/widget_on_surface"
-            android:textSize="32sp" />
+            android:textSize="30sp" />
     </LinearLayout>
 
     <!-- Bottom row: accuracy & last refresh time -->

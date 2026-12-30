@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AddToHomeScreen
 import androidx.compose.material.icons.rounded.Landscape
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material3.Button
@@ -45,14 +46,15 @@ import com.alti.android.ui.AltimeterUiState
 import java.util.Locale
 
 /**
- * Material 3 ModalBottomSheet 校准面板：
- * 一键地形校准 / 一键 GPS 校准 / 手动输入海拔 / QNH 海平面气压滑块 / 恢复默认融合
+ * Material 3 ModalBottomSheet 校准与快捷面板：
+ * 一键添加到桌面小组件 / 一键地形校准 / 一键 GPS 校准 / 手动输入海拔 / QNH 海平面气压滑块 / 恢复默认融合
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CalibrationBottomSheet(
     uiState: AltimeterUiState,
     onDismiss: () -> Unit,
+    onPinWidget: () -> Unit,
     onCalibrateTerrain: () -> Unit,
     onCalibrateGps: () -> Unit,
     onCalibrateManualMeters: (Double) -> Unit,
@@ -84,10 +86,44 @@ fun CalibrationBottomSheet(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Text(
-                text = "海拔与气压计校准",
+                text = "校准与桌面小组件",
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface
             )
+
+            // 一键添加到桌面小组件（解决 HyperOS/MIUI/ColorOS 等系统默认隐藏「安卓小部件」入口）
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "桌面小组件 · 零常驻耗电",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = "平时静态显示缓存海拔，点右上角按钮单次定位刷新。若系统桌面小部件商店里未直接显示，可直接一键添加到主屏幕。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Button(
+                        onClick = {
+                            onPinWidget()
+                            onDismiss()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.AddToHomeScreen, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("一键添加到手机桌面")
+                    }
+                }
+            }
 
             // 当前基准摘要卡
             Surface(

@@ -1,4 +1,5 @@
 <resources>
     <string name="app_name">海拔</string>
+    <string name="widget_label">海拔 · 一键刷新</string>
     <string name="widget_description">零常驻耗电海拔小组件 · 平时读取缓存，点击右上角单次定位刷新</string>
 </resources>

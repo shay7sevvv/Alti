@@ -33,9 +33,12 @@
         <receiver
             android:name=".widget.AltiWidgetProvider"
             android:exported="true"
-            android:label="@string/app_name">
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/widget_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <intent-filter>
                 <action android:name="com.alti.android.widget.ACTION_REFRESH_ALTITUDE" />
             </intent-filter>
             <meta-data

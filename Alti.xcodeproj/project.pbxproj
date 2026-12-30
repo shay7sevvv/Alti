@@ -24,6 +24,7 @@
 		B69600AE1E36963E68E171C1 /* CompassHeadingStrip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13E249E0AAFC5EEC1BFC0E21 /* CompassHeadingStrip.swift */; };
 		62ECBBCB70A1359E6DFE1A77 /* MetricTile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9945C132C74B0E81958679AA /* MetricTile.swift */; };
 		0BC4C1681C47B0801D9DDDC7 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 572A12D12D43E7BA54C13646 /* ContentView.swift */; };
+		6D8E4AC7CBE0C5E1988A9B7E /* LiquidGlass.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07B2E41F00B6B3A28C15B881 /* LiquidGlass.swift */; };
 		6C6D4F3754FCD2A3D9E502DB /* MapElevationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55A1C08585359500B836D3A8 /* MapElevationView.swift */; };
 		806C30C1379C71EEF772CD31 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 78062123F8B9D228C1D277D2 /* Assets.xcassets */; };
 		8D742C1A774379D0AB93EA06 /* AltimeterViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE1E7FB763DB2FEC48B16DE5 /* AltimeterViewModelTests.swift */; };
@@ -59,6 +60,7 @@
 		13E249E0AAFC5EEC1BFC0E21 /* CompassHeadingStrip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CompassHeadingStrip.swift"; sourceTree = "<group>"; };
 		9945C132C74B0E81958679AA /* MetricTile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MetricTile.swift"; sourceTree = "<group>"; };
 		572A12D12D43E7BA54C13646 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ContentView.swift"; sourceTree = "<group>"; };
+		07B2E41F00B6B3A28C15B881 /* LiquidGlass.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LiquidGlass.swift"; sourceTree = "<group>"; };
 		55A1C08585359500B836D3A8 /* MapElevationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MapElevationView.swift"; sourceTree = "<group>"; };
 		78062123F8B9D228C1D277D2 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		AE1E7FB763DB2FEC48B16DE5 /* AltimeterViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AltimeterViewModelTests.swift"; sourceTree = "<group>"; };
@@ -144,10 +146,19 @@
 			path = "Components";
 			sourceTree = "<group>";
 		};
+		944FA5CC5986DD46F60039B8 /* DesignSystem */ = {
+			isa = PBXGroup;
+			children = (
+				07B2E41F00B6B3A28C15B881 /* LiquidGlass.swift */,
+			);
+			path = "DesignSystem";
+			sourceTree = "<group>";
+		};
 		F27728B350AD1558EC07B3CD /* Views */ = {
 			isa = PBXGroup;
 			children = (
 				F43D773071F60E426C88A87F /* Components */,
+				944FA5CC5986DD46F60039B8 /* DesignSystem */,
 				15BDEB6903B4C237CA9AFFCB /* CalibrationSheet.swift */,
 				572A12D12D43E7BA54C13646 /* ContentView.swift */,
 				55A1C08585359500B836D3A8 /* MapElevationView.swift */,
@@ -313,6 +324,7 @@
 				B69600AE1E36963E68E171C1 /* CompassHeadingStrip.swift in Sources */,
 				62ECBBCB70A1359E6DFE1A77 /* MetricTile.swift in Sources */,
 				0BC4C1681C47B0801D9DDDC7 /* ContentView.swift in Sources */,
+				6D8E4AC7CBE0C5E1988A9B7E /* LiquidGlass.swift in Sources */,
 				6C6D4F3754FCD2A3D9E502DB /* MapElevationView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

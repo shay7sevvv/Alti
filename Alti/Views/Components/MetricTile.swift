@@ -56,9 +56,9 @@ struct MetricTile<Trailing: View>: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
-        .background(Color(white: 0.085), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Color(white: 0.085), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.75)
         )
     }

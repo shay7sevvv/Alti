@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Folded alpine peak scaled cleanly inside 66dp safe zone -->
+    <!-- Left sunlit obsidian facet -->
+    <path
+        android:fillColor="#262B35"
+        android:pathData="M54,31 L31,73 L54,73 Z" />
+    <!-- Right shaded obsidian facet -->
+    <path
+        android:fillColor="#151820"
+        android:pathData="M54,31 L77,73 L54,73 Z" />
+    <!-- Frosted Sea-Level Glass veil softening the submerged base -->
+    <path
+        android:fillColor="#C4EEF2F9"
+        android:pathData="M0,59 L108,59 L108,108 L0,108 Z" />
+    <!-- Crisp sea-level horizon glass specular lip -->
+    <path
+        android:fillColor="#E6FFFFFF"
+        android:pathData="M0,58.4 L108,58.4 L108,59.6 L0,59.6 Z" />
+    <!-- Vermilion vertical altitude measurement axis -->
+    <path
+        android:fillColor="#FF453A"
+        android:pathData="M53.3,31 L54.7,31 L54.7,59 L53.3,59 Z" />
+    <!-- Sea-level zero-datum micro-bar -->
+    <path
+        android:fillColor="#FF453A"
+        android:pathData="M49.5,58.3 L58.5,58.3 L58.5,59.8 L49.5,59.8 Z" />
+    <!-- Summit vermilion beacon -->
+    <path
+        android:fillColor="#FF453A"
+        android:pathData="M54,28.2 A2.8,2.8 0 1,1 53.99,28.2 Z" />
+</vector>

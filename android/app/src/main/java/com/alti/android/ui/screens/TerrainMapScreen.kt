@@ -1,0 +1,350 @@
+package com.alti.android.ui.screens
+
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.GpsFixed
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.alti.android.model.PinElevationQuery
+import com.alti.android.ui.AltimeterUiState
+import org.osmdroid.config.Configuration
+import org.osmdroid.events.MapListener
+import org.osmdroid.events.ScrollEvent
+import org.osmdroid.events.ZoomEvent
+import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.MapView
+import org.osmdroid.views.overlay.Marker
+
+/**
+ * Material 3 交互式地形高程探索屏（OSMDroid 免 API Key 地图 + 屏幕中央十字准星 + 底部悬浮 HUD 一键校准）
+ */
+@Composable
+fun TerrainMapScreen(
+    uiState: AltimeterUiState,
+    contentPadding: PaddingValues,
+    onInspectCoordinate: (Double, Double) -> Unit,
+    onCalibrateToPin: (PinElevationQuery) -> Unit,
+    onToggleMapTheme: () -> Unit
+) {
+    val context = LocalContext.current
+    val snapshot = uiState.snapshot
+
+    val defaultLat = snapshot.latitude ?: 39.9912
+    val defaultLon = snapshot.longitude ?: 116.1886
+
+    var centerLat by remember { mutableStateOf(defaultLat) }
+    var centerLon by remember { mutableStateOf(defaultLon) }
+    var hasAutoCentered by remember { mutableStateOf(false) }
+    var calibratedFeedback by remember { mutableStateOf(false) }
+
+    val mapView = remember {
+        Configuration.getInstance().userAgentValue = context.packageName
+        MapView(context).apply {
+            setTileSource(TileSourceFactory.MAPNIK)
+            setMultiTouchControls(true)
+            controller.setZoom(14.5)
+            controller.setCenter(GeoPoint(defaultLat, defaultLon))
+        }
+    }
+
+    // 跟随深色 / 浅色地图滤镜
+    LaunchedEffect(uiState.useDarkMapTiles) {
+        if (uiState.useDarkMapTiles) {
+            val inverseDarkMatrix = ColorMatrix(
+                floatArrayOf(
+                    -0.88f, 0f, 0f, 0f, 232f,
+                    0f, -0.88f, 0f, 0f, 236f,
+                    0f, 0f, -0.88f, 0f, 244f,
+                    0f, 0f, 0f, 1f, 0f
+                )
+            )
+            mapView.overlayManager.tilesOverlay.setColorFilter(
+                ColorMatrixColorFilter(inverseDarkMatrix)
+            )
+        } else {
+            mapView.overlayManager.tilesOverlay.setColorFilter(null)
+        }
+        mapView.invalidate()
+    }
+
+    // 首次拿到 GPS 坐标时自动定位到用户位置并查询中心高程
+    LaunchedEffect(snapshot.latitude, snapshot.longitude) {
+        val lat = snapshot.latitude
+        val lon = snapshot.longitude
+        if (lat != null && lon != null) {
+            // 更新用户蓝点标记
+            mapView.overlays.removeAll { it is Marker }
+            val userMarker = Marker(mapView).apply {
+                position = GeoPoint(lat, lon)
+                title = "当前位置"
+                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+            }
+            mapView.overlays.add(userMarker)
+            if (!hasAutoCentered) {
+                hasAutoCentered = true
+                centerLat = lat
+                centerLon = lon
+                mapView.controller.setCenter(GeoPoint(lat, lon))
+                onInspectCoordinate(lat, lon)
+            }
+            mapView.invalidate()
+        }
+    }
+
+    DisposableEffect(mapView) {
+        val listener = object : MapListener {
+            override fun onScroll(event: ScrollEvent?): Boolean {
+                val c = mapView.mapCenter
+                centerLat = c.latitude
+                centerLon = c.longitude
+                onInspectCoordinate(c.latitude, c.longitude)
+                return false
+            }
+
+            override fun onZoom(event: ZoomEvent?): Boolean = false
+        }
+        mapView.addMapListener(listener)
+        mapView.onResume()
+        onInspectCoordinate(centerLat, centerLon)
+
+        onDispose {
+            mapView.removeMapListener(listener)
+            mapView.onPause()
+        }
+    }
+
+    val crosshairColor = MaterialTheme.colorScheme.primary
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(contentPadding)
+    ) {
+        AndroidView(
+            factory = { mapView },
+            modifier = Modifier.fillMaxSize()
+        )
+
+        // 屏幕中央十字准星
+        Canvas(
+            modifier = Modifier
+                .size(34.dp)
+                .align(Alignment.Center)
+        ) {
+            val r = 13.dp.toPx()
+            val stroke = 2.dp.toPx()
+            val center = Offset(size.width / 2f, size.height / 2f)
+            drawCircle(
+                color = crosshairColor,
+                radius = r,
+                center = center,
+                style = Stroke(width = stroke)
+            )
+            drawLine(
+                color = crosshairColor,
+                start = Offset(center.x - 8.dp.toPx(), center.y),
+                end = Offset(center.x + 8.dp.toPx(), center.y),
+                strokeWidth = stroke
+            )
+            drawLine(
+                color = crosshairColor,
+                start = Offset(center.x, center.y - 8.dp.toPx()),
+                end = Offset(center.x, center.y + 8.dp.toPx()),
+                strokeWidth = stroke
+            )
+        }
+
+        // 右上角 Material 3 悬浮小操作按钮（暗/亮底图切换 + 回到当前位置）
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            SmallFloatingActionButton(
+                onClick = onToggleMapTheme,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurface
+            ) {
+                Icon(
+                    imageVector = if (uiState.useDarkMapTiles) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                    contentDescription = "切换地图底图风格"
+                )
+            }
+
+            if (snapshot.latitude != null && snapshot.longitude != null) {
+                SmallFloatingActionButton(
+                    onClick = {
+                        val pt = GeoPoint(snapshot.latitude, snapshot.longitude)
+                        mapView.controller.animateTo(pt)
+                        centerLat = pt.latitude
+                        centerLon = pt.longitude
+                        onInspectCoordinate(pt.latitude, pt.longitude)
+                    },
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.MyLocation,
+                        contentDescription = "回到当前位置"
+                    )
+                }
+            }
+        }
+
+        // 底部 Material 3 ElevatedCard 高程查询与一键校准浮层
+        ElevatedCard(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 16.dp),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.elevatedCardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+            )
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Column {
+                        Text(
+                            text = "准星位置地形高程",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        when {
+                            uiState.isInspectingPin -> {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp
+                                    )
+                                    Text(
+                                        text = "查询 DEM 高程...",
+                                        style = MaterialTheme.typography.titleMedium
+                                    )
+                                }
+                            }
+
+                            uiState.inspectedPin != null -> {
+                                Text(
+                                    text = uiState.unit.formatPrecise(uiState.inspectedPin.elevationMeters),
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+
+                            uiState.pinError != null -> {
+                                Text(
+                                    text = uiState.pinError,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+
+                            else -> {
+                                Text(
+                                    text = "拖动地图瞄准任意地点",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+
+                    uiState.inspectedPin?.let { pin ->
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.surfaceContainerHighest
+                        ) {
+                            Text(
+                                text = pin.providerName,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+
+                Text(
+                    text = uiState.coordinateFormat.format(centerLat, centerLon),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                uiState.inspectedPin?.let { pin ->
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Button(
+                        onClick = {
+                            onCalibrateToPin(pin)
+                            calibratedFeedback = true
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(
+                            imageVector = if (calibratedFeedback) Icons.Rounded.CheckCircle else Icons.Rounded.GpsFixed,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(if (calibratedFeedback) "已用该点高程校准气压计" else "以此点高程校准气压计")
+                    }
+                }
+            }
+        }
+    }
+}

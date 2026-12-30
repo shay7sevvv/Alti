@@ -1,44 +1,73 @@
 import SwiftUI
 import UIKit
 
-/// 主界面：Apple 原生「指南针」极简深色风 OLED 海拔仪
+/// 主界面：Apple 原生「指南针」极简深色风 + iOS 26 Liquid Glass 交互规范
+/// - 内容层（超大海拔数字、精密标尺、2×2 遥测数据、3D 地图）：纯净 OLED 高对比，不堆叠玻璃；
+/// - 导航与交互控制层（顶部原生浮动 Toolbar、动态融合状态胶囊、地图浮层）：严格采用 Liquid Glass。
 struct ContentView: View {
     @Bindable var viewModel: AltimeterViewModel
     @Environment(\.openURL) private var openURL
 
     @State private var showCalibrationSheet = false
     @State private var showFullScreenMap = false
+    @Namespace private var glassNamespace
 
     private let compassRed = Color(red: 1.0, green: 0.27, blue: 0.23)
 
     var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
+        NavigationStack {
+            ZStack {
+                Color.black.ignoresSafeArea()
 
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: 18) {
-                    topBar
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 18) {
+                        statusRow
 
-                    if viewModel.locationAuthState == .denied || viewModel.locationAuthState == .restricted {
-                        permissionBanner
+                        if viewModel.locationAuthState == .denied || viewModel.locationAuthState == .restricted {
+                            permissionBanner
+                        }
+
+                        heroAltitudeSection
+
+                        telemetryGrid
+
+                        coordinateStrip
+
+                        EmbeddedMapCard(
+                            coordinate: viewModel.snapshot.coordinate,
+                            terrainElevationMeters: viewModel.snapshot.terrainElevationMeters,
+                            unit: viewModel.unit,
+                            onExpand: { showFullScreenMap = true }
+                        )
                     }
-
-                    heroAltitudeSection
-
-                    telemetryGrid
-
-                    coordinateStrip
-
-                    EmbeddedMapCard(
-                        coordinate: viewModel.snapshot.coordinate,
-                        terrainElevationMeters: viewModel.snapshot.terrainElevationMeters,
-                        unit: viewModel.unit,
-                        onExpand: { showFullScreenMap = true }
-                    )
+                    .padding(.horizontal, 18)
+                    .padding(.top, 6)
+                    .padding(.bottom, 28)
                 }
-                .padding(.horizontal, 18)
-                .padding(.top, 8)
-                .padding(.bottom, 28)
+            }
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    CompassHeadingStrip(headingDegrees: viewModel.snapshot.headingDegrees)
+                }
+
+                // 原生 ToolbarItemGroup 在 iOS 26 自动渲染为悬浮 Liquid Glass 合并胶囊与滚动边缘柔化
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button {
+                        viewModel.toggleUnit()
+                    } label: {
+                        Text(viewModel.unit == .meters ? "m" : "ft")
+                            .font(.system(size: 13, weight: .bold, design: .monospaced))
+                    }
+                    .accessibilityLabel("切换海拔单位")
+
+                    Button {
+                        showCalibrationSheet = true
+                    } label: {
+                        Label("校准", systemImage: "scope")
+                    }
+                    .accessibilityLabel("打开海拔校准")
+                }
             }
         }
         .preferredColorScheme(.dark)
@@ -56,58 +85,42 @@ struct ContentView: View {
         }
     }
 
-    // MARK: - Top Bar
+    // MARK: - Top Interactive Glass Status Row
 
-    private var topBar: some View {
-        VStack(spacing: 12) {
-            CompassHeadingStrip(headingDegrees: viewModel.snapshot.headingDegrees)
-
+    private var statusRow: some View {
+        AdaptiveGlassContainer(spacing: 10) {
             HStack(spacing: 8) {
                 AccuracyPill(
                     source: viewModel.snapshot.source,
                     accuracyTier: viewModel.snapshot.accuracyTier,
                     verticalAccuracyMeters: viewModel.snapshot.verticalAccuracyMeters,
                     unit: viewModel.unit,
-                    isSimulated: viewModel.isSimulatedMode
+                    isSimulated: viewModel.isSimulatedMode,
+                    onTap: { showCalibrationSheet = true }
                 )
+                .adaptiveGlassID("accuracy-pill", in: glassNamespace)
 
                 Spacer()
 
-                // 单位一键切换 (m / ft)
-                Button {
-                    viewModel.toggleUnit()
-                } label: {
-                    Text(viewModel.unit == .meters ? "m" : "ft")
-                        .font(.system(size: 13, weight: .bold, design: .monospaced))
-                        .foregroundStyle(.white)
-                        .frame(width: 34, height: 30)
-                        .background(Color(white: 0.13), in: Capsule())
-                        .overlay(
-                            Capsule().strokeBorder(Color.white.opacity(0.10), lineWidth: 0.75)
-                        )
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("切换海拔单位")
-
-                // 校准入口
-                Button {
-                    showCalibrationSheet = true
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "scope")
-                            .font(.system(size: 12, weight: .semibold))
-                        Text("校准")
-                            .font(.system(size: 12, weight: .semibold))
+                if let cal = viewModel.calibration {
+                    Button {
+                        showCalibrationSheet = true
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(Color(red: 0.19, green: 0.82, blue: 0.35))
+                            Text(cal.method.label)
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(.white)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
                     }
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 11)
-                    .frame(height: 30)
-                    .background(Color(white: 0.13), in: Capsule())
-                    .overlay(
-                        Capsule().strokeBorder(Color.white.opacity(0.10), lineWidth: 0.75)
-                    )
+                    .buttonStyle(.plain)
+                    .adaptiveGlassCapsule(interactive: true)
+                    .adaptiveGlassID("cal-badge", in: glassNamespace)
                 }
-                .buttonStyle(.plain)
             }
         }
     }
@@ -137,27 +150,24 @@ struct ContentView: View {
                 }
             }
             .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(.black)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(.white, in: Capsule())
+            .adaptiveGlassButton(prominent: true, tint: compassRed)
         }
-        .padding(13)
-        .background(compassRed.opacity(0.14), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+        .padding(14)
+        .background(compassRed.opacity(0.14), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 15, style: .continuous)
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .strokeBorder(compassRed.opacity(0.32), lineWidth: 0.75)
         )
     }
 
-    // MARK: - Hero Readout
+    // MARK: - Hero Readout (Content Layer)
 
     private var heroAltitudeSection: some View {
         VStack(spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 if let altitude = viewModel.snapshot.displayAltitudeMeters {
                     Text(viewModel.unit.formatInteger(meters: altitude))
-                        .font(.system(size: 84, weight: .light, design: .rounded).monospacedDigit())
+                        .font(.system(size: 86, weight: .light, design: .rounded).monospacedDigit())
                         .foregroundStyle(.white)
                         .contentTransition(.numericText(value: altitude.rounded()))
                         .animation(.easeOut(duration: 0.25), value: altitude.rounded())
@@ -173,62 +183,54 @@ struct ContentView: View {
                         .foregroundStyle(Color(white: 0.38))
                 }
             }
-            .padding(.top, 8)
+            .padding(.top, 4)
             .accessibilityElement(children: .combine)
 
-            // 精密动态刻度标尺
             AltitudeScaleBar(
                 altitudeMeters: viewModel.snapshot.displayAltitudeMeters,
                 unit: viewModel.unit
             )
 
-            // 次级状态微条：相对变化 & 离地高度 (AGL)
-            HStack(spacing: 10) {
-                if let rel = viewModel.relativeChangeSinceAnchorMeters {
-                    Label {
-                        Text("相对 \(viewModel.unit.formatPrecise(meters: rel, showSign: true))")
-                            .font(.system(size: 12, weight: .medium).monospacedDigit())
-                    } icon: {
-                        Image(systemName: "arrow.up.and.down")
-                            .font(.system(size: 10, weight: .semibold))
+            // 动态融合玻璃微条：相对变化 & 离地高度 (AGL)
+            AdaptiveGlassContainer(spacing: 10) {
+                HStack(spacing: 10) {
+                    if let rel = viewModel.relativeChangeSinceAnchorMeters {
+                        Label {
+                            Text("相对 \(viewModel.unit.formatPrecise(meters: rel, showSign: true))")
+                                .font(.system(size: 12, weight: .medium).monospacedDigit())
+                        } icon: {
+                            Image(systemName: "arrow.up.and.down")
+                                .font(.system(size: 10, weight: .semibold))
+                        }
+                        .foregroundStyle(Color(white: 0.80))
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 6)
+                        .adaptiveGlassCapsule(interactive: false)
+                        .adaptiveGlassID("rel-chip", in: glassNamespace)
                     }
-                    .foregroundStyle(Color(white: 0.72))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Color(white: 0.10), in: Capsule())
-                }
 
-                if let agl = viewModel.snapshot.heightAboveGroundMeters, abs(agl) >= 2.5 {
-                    Label {
-                        Text("离地 \(viewModel.unit.formatPrecise(meters: agl, showSign: true))")
-                            .font(.system(size: 12, weight: .medium).monospacedDigit())
-                    } icon: {
-                        Image(systemName: "building.2.fill")
-                            .font(.system(size: 10, weight: .semibold))
+                    if let agl = viewModel.snapshot.heightAboveGroundMeters, abs(agl) >= 2.5 {
+                        Label {
+                            Text("离地 \(viewModel.unit.formatPrecise(meters: agl, showSign: true))")
+                                .font(.system(size: 12, weight: .medium).monospacedDigit())
+                        } icon: {
+                            Image(systemName: "building.2.fill")
+                                .font(.system(size: 10, weight: .semibold))
+                        }
+                        .foregroundStyle(Color(red: 0.48, green: 0.82, blue: 1.0))
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 6)
+                        .adaptiveGlassCapsule(interactive: false, tint: Color(red: 0.40, green: 0.78, blue: 1.0))
+                        .adaptiveGlassID("agl-chip", in: glassNamespace)
                     }
-                    .foregroundStyle(Color(red: 0.40, green: 0.78, blue: 1.0))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Color(red: 0.40, green: 0.78, blue: 1.0).opacity(0.12), in: Capsule())
-                } else if let cal = viewModel.calibration {
-                    Label {
-                        Text(cal.method.label)
-                            .font(.system(size: 12, weight: .medium))
-                    } icon: {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 10, weight: .semibold))
-                    }
-                    .foregroundStyle(Color(red: 0.19, green: 0.82, blue: 0.35))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Color(red: 0.19, green: 0.82, blue: 0.35).opacity(0.12), in: Capsule())
                 }
             }
+            .animation(.spring(response: 0.35, dampingFraction: 0.82), value: viewModel.snapshot.heightAboveGroundMeters != nil)
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 2)
     }
 
-    // MARK: - Telemetry Grid
+    // MARK: - Telemetry Grid (Content Layer — clean OLED cards, concentric 20pt radius)
 
     private var telemetryGrid: some View {
         let columns = [
@@ -237,7 +239,6 @@ struct ContentView: View {
         ]
 
         return LazyVGrid(columns: columns, spacing: 12) {
-            // 1. GPS 海拔
             MetricTile(
                 title: "GPS 海拔",
                 value: gpsAltitudeText,
@@ -246,7 +247,6 @@ struct ContentView: View {
                 accentColor: Color(red: 0.25, green: 0.65, blue: 1.0)
             )
 
-            // 2. 地形 DEM 高程（带手动刷新按钮）
             MetricTile(
                 title: "地形高程",
                 value: terrainAltitudeText,
@@ -264,14 +264,13 @@ struct ContentView: View {
                     } else {
                         Image(systemName: "arrow.clockwise")
                             .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(Color(white: 0.58))
+                            .foregroundStyle(Color(white: 0.62))
                     }
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("刷新地形高程")
             }
 
-            // 3. 实时大气压
             MetricTile(
                 title: "大气压强",
                 value: pressureText,
@@ -280,7 +279,6 @@ struct ContentView: View {
                 accentColor: Color(red: 1.0, green: 0.62, blue: 0.04)
             )
 
-            // 4. 硬件融合 / 气压状态
             MetricTile(
                 title: "气压计状态",
                 value: barometerStatusValue,
@@ -348,7 +346,7 @@ struct ContentView: View {
         return "将使用 GPS 与地形"
     }
 
-    // MARK: - Coordinate Strip (Tap to toggle DMS / Decimal)
+    // MARK: - Coordinate Strip
 
     private var coordinateStrip: some View {
         Button {
@@ -358,7 +356,7 @@ struct ContentView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("当前坐标")
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Color(white: 0.52))
+                        .foregroundStyle(Color(white: 0.54))
 
                     if let lat = viewModel.snapshot.latitude, let lon = viewModel.snapshot.longitude {
                         Text(viewModel.coordinateFormat.format(latitude: lat, longitude: lon))
@@ -375,20 +373,20 @@ struct ContentView: View {
 
                 Text(viewModel.coordinateFormat.shortLabel)
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Color(white: 0.65))
-                    .padding(.horizontal, 9)
+                    .foregroundStyle(Color(white: 0.68))
+                    .padding(.horizontal, 10)
                     .padding(.vertical, 5)
                     .background(Color.white.opacity(0.08), in: Capsule())
             }
             .padding(.horizontal, 15)
-            .padding(.vertical, 12)
-            .background(Color(white: 0.085), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .padding(.vertical, 13)
+            .background(Color(white: 0.085), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
                     .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.75)
             )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(LiquidGlassFallbackButtonStyle(prominent: false, tint: .white))
         .accessibilityLabel("切换经纬度格式")
     }
 }

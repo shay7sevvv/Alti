@@ -28,3 +28,16 @@ xcuserdata/
 Packages/
 Package.pins
 Package.resolved
+
+# Android / Gradle
+android/.gradle/
+android/.idea/
+android/local.properties
+android/build/
+android/app/build/
+android/*.iml
+android/app/*.iml
+*.apk
+*.aab
+*.keystore
+*.jks

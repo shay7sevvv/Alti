@@ -2,7 +2,7 @@ import CoreLocation
 import MapKit
 import SwiftUI
 
-/// 主屏底部内嵌的深色 3D 地形地图预览卡
+/// 主屏底部内嵌的深色 3D 地形地图预览卡（地图为内容层，顶部悬浮胶囊归属 Liquid Glass 交互层）
 struct EmbeddedMapCard: View {
     let coordinate: CLLocationCoordinate2D?
     let terrainElevationMeters: Double?
@@ -11,6 +11,7 @@ struct EmbeddedMapCard: View {
 
     @State private var cameraPosition: MapCameraPosition = .automatic
     @State private var hasCenteredOnce = false
+    @Namespace private var mapOverlayNamespace
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -31,42 +32,46 @@ struct EmbeddedMapCard: View {
                 }
             }
             .mapStyle(.standard(elevation: .realistic))
-            .frame(height: 172)
-            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .frame(height: 184)
+            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
                     .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.75)
             )
             .onTapGesture { onExpand() }
 
-            // 顶部渐变与功能条
-            HStack {
-                HStack(spacing: 5) {
-                    Image(systemName: "map.fill")
-                        .font(.system(size: 11, weight: .semibold))
-                    Text(terrainTitle)
-                        .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                }
-                .foregroundStyle(.white)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(.ultraThinMaterial, in: Capsule())
-
-                Spacer()
-
-                Button(action: onExpand) {
-                    HStack(spacing: 4) {
-                        Text("选点查高程")
+            // 顶部悬浮 Liquid Glass 控制胶囊（同心圆角内边距 12pt）
+            AdaptiveGlassContainer(spacing: 12) {
+                HStack {
+                    HStack(spacing: 5) {
+                        Image(systemName: "map.fill")
                             .font(.system(size: 11, weight: .semibold))
-                        Image(systemName: "arrow.up.left.and.arrow.down.right")
-                            .font(.system(size: 10, weight: .bold))
+                        Text(terrainTitle)
+                            .font(.system(size: 12, weight: .semibold).monospacedDigit())
                     }
                     .foregroundStyle(.white)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(.ultraThinMaterial, in: Capsule())
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 7)
+                    .adaptiveGlassCapsule(interactive: false, clear: true)
+                    .adaptiveGlassID("map-ground-pill", in: mapOverlayNamespace)
+
+                    Spacer()
+
+                    Button(action: onExpand) {
+                        HStack(spacing: 4) {
+                            Text("选点查高程")
+                                .font(.system(size: 12, weight: .semibold))
+                            Image(systemName: "arrow.up.left.and.arrow.down.right")
+                                .font(.system(size: 10, weight: .bold))
+                        }
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 7)
+                    }
+                    .buttonStyle(.plain)
+                    .adaptiveGlassCapsule(interactive: true)
+                    .adaptiveGlassID("map-expand-pill", in: mapOverlayNamespace)
                 }
-                .buttonStyle(.plain)
             }
             .padding(12)
         }
@@ -100,7 +105,7 @@ struct EmbeddedMapCard: View {
     }
 }
 
-/// 全屏交互式 3D 地形高程探索与校准视图
+/// 全屏交互式 3D 地形高程探索与校准视图（浮动 Liquid Glass 工具栏 + 浮动玻璃 HUD）
 struct FullScreenMapElevationView: View {
     @Bindable var viewModel: AltimeterViewModel
     @Environment(\.dismiss) private var dismiss
@@ -109,6 +114,7 @@ struct FullScreenMapElevationView: View {
     @State private var isHybridMap = false
     @State private var currentCenter: CLLocationCoordinate2D?
     @State private var showCalibratedToast = false
+    @Namespace private var mapControlsNamespace
 
     private let compassRed = Color(red: 1.0, green: 0.27, blue: 0.23)
 
@@ -141,10 +147,10 @@ struct FullScreenMapElevationView: View {
             }
             .ignoresSafeArea()
 
-            // 屏幕中央精密十字准星（拖动地图瞄准任意地点）
+            // 屏幕中央精密十字准星
             ZStack {
                 Circle()
-                    .strokeBorder(compassRed.opacity(0.85), lineWidth: 1.5)
+                    .strokeBorder(compassRed.opacity(0.9), lineWidth: 1.5)
                     .frame(width: 28, height: 28)
 
                 Rectangle()
@@ -155,50 +161,60 @@ struct FullScreenMapElevationView: View {
                     .frame(width: 1.5, height: 14)
             }
             .allowsHitTesting(false)
-            .shadow(color: .black.opacity(0.6), radius: 3)
+            .shadow(color: .black.opacity(0.65), radius: 3)
 
-            // 顶部控制栏 & 底部高程 HUD
+            // 顶部浮动 Liquid Glass 控制层 & 底部同心圆角玻璃 HUD
             VStack {
-                HStack {
-                    Button {
-                        dismiss()
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: 40, height: 40)
-                            .background(.ultraThinMaterial, in: Circle())
-                    }
-
-                    Spacer()
-
-                    HStack(spacing: 8) {
+                AdaptiveGlassContainer(spacing: 10) {
+                    HStack {
                         Button {
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                isHybridMap.toggle()
-                            }
+                            dismiss()
                         } label: {
-                            HStack(spacing: 5) {
-                                Image(systemName: isHybridMap ? "globe.asia.australia.fill" : "map.fill")
-                                    .font(.system(size: 12, weight: .semibold))
-                                Text(isHybridMap ? "卫星 3D" : "标准 3D")
-                                    .font(.system(size: 12, weight: .semibold))
-                            }
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 9)
-                            .background(.ultraThinMaterial, in: Capsule())
+                            Image(systemName: "xmark")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 44, height: 44)
                         }
+                        .buttonStyle(.plain)
+                        .adaptiveGlassCircle(interactive: true)
+                        .adaptiveGlassID("map-close", in: mapControlsNamespace)
+                        .accessibilityLabel("关闭全屏地图")
 
-                        if viewModel.snapshot.coordinate != nil {
+                        Spacer()
+
+                        HStack(spacing: 10) {
                             Button {
-                                recenterOnUser()
+                                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                                    isHybridMap.toggle()
+                                }
                             } label: {
-                                Image(systemName: "location.fill")
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundStyle(.white)
-                                    .frame(width: 40, height: 40)
-                                    .background(.ultraThinMaterial, in: Circle())
+                                HStack(spacing: 6) {
+                                    Image(systemName: isHybridMap ? "globe.asia.australia.fill" : "map.fill")
+                                        .font(.system(size: 13, weight: .semibold))
+                                    Text(isHybridMap ? "卫星 3D" : "标准 3D")
+                                        .font(.system(size: 13, weight: .semibold))
+                                }
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 14)
+                                .frame(height: 44)
+                            }
+                            .buttonStyle(.plain)
+                            .adaptiveGlassCapsule(interactive: true)
+                            .adaptiveGlassID("map-style", in: mapControlsNamespace)
+
+                            if viewModel.snapshot.coordinate != nil {
+                                Button {
+                                    recenterOnUser()
+                                } label: {
+                                    Image(systemName: "location.fill")
+                                        .font(.system(size: 15, weight: .semibold))
+                                        .foregroundStyle(.white)
+                                        .frame(width: 44, height: 44)
+                                }
+                                .buttonStyle(.plain)
+                                .adaptiveGlassCircle(interactive: true)
+                                .adaptiveGlassID("map-recenter", in: mapControlsNamespace)
+                                .accessibilityLabel("回到当前位置")
                             }
                         }
                     }
@@ -229,7 +245,7 @@ struct FullScreenMapElevationView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("准星位置地形高程")
                         .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(Color(white: 0.62))
+                        .foregroundStyle(Color(white: 0.68))
 
                     if viewModel.isInspectingPin {
                         HStack(spacing: 8) {
@@ -238,7 +254,7 @@ struct FullScreenMapElevationView: View {
                                 .scaleEffect(0.8)
                             Text("查询 DEM 高程...")
                                 .font(.system(size: 18, weight: .medium))
-                                .foregroundStyle(Color(white: 0.75))
+                                .foregroundStyle(Color(white: 0.78))
                         }
                     } else if let pin = viewModel.inspectedPin {
                         Text(viewModel.unit.formatPrecise(meters: pin.elevationMeters))
@@ -252,7 +268,7 @@ struct FullScreenMapElevationView: View {
                     } else {
                         Text("拖动地图查询任意点高程")
                             .font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(Color(white: 0.7))
+                            .foregroundStyle(Color(white: 0.72))
                     }
                 }
 
@@ -261,26 +277,30 @@ struct FullScreenMapElevationView: View {
                 if let pin = viewModel.inspectedPin {
                     Text(pin.providerName)
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Color(white: 0.55))
-                        .padding(.horizontal, 8)
+                        .foregroundStyle(Color(white: 0.66))
+                        .padding(.horizontal, 9)
                         .padding(.vertical, 4)
-                        .background(Color.white.opacity(0.08), in: Capsule())
+                        .background(Color.white.opacity(0.10), in: Capsule())
                 }
             }
 
             if let center = currentCenter {
                 Text(viewModel.coordinateFormat.format(latitude: center.latitude, longitude: center.longitude))
                     .font(.system(size: 12, weight: .medium).monospacedDigit())
-                    .foregroundStyle(Color(white: 0.58))
+                    .foregroundStyle(Color(white: 0.64))
             }
 
             if let pin = viewModel.inspectedPin {
                 Button {
-                    viewModel.calibrateToPin(pin)
-                    showCalibratedToast = true
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.78)) {
+                        viewModel.calibrateToPin(pin)
+                        showCalibratedToast = true
+                    }
                     Task {
                         try? await Task.sleep(nanoseconds: 1_200_000_000)
-                        showCalibratedToast = false
+                        withAnimation(.easeOut(duration: 0.25)) {
+                            showCalibratedToast = false
+                        }
                     }
                 } label: {
                     HStack(spacing: 6) {
@@ -289,20 +309,18 @@ struct FullScreenMapElevationView: View {
                         Text(showCalibratedToast ? "已用该点高程校准气压计" : "以此点高程校准气压计")
                             .font(.system(size: 14, weight: .semibold))
                     }
-                    .foregroundStyle(.black)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .background(showCalibratedToast ? Color(red: 0.19, green: 0.82, blue: 0.35) : .white, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                    .padding(.vertical, 10)
                 }
-                .buttonStyle(.plain)
+                .adaptiveGlassButton(
+                    prominent: true,
+                    tint: showCalibratedToast ? Color(red: 0.19, green: 0.82, blue: 0.35) : compassRed
+                )
             }
         }
+        // 外层同心圆角 28pt，内部 16pt 内边距形成规范同心圆角几何
         .padding(16)
-        .background(Color(white: 0.08).opacity(0.94), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.75)
-        )
+        .adaptiveGlassPanel(cornerRadius: 28, interactive: false)
     }
 
     private func recenterOnUser() {

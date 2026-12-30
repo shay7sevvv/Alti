@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// 气压计与海拔校准弹窗（地形一键校准 / GPS 锚定 / 手动海拔 / QNH 海平面气压微调）
+/// 气压计与海拔校准面板（严格遵循 iOS 26 浮动 Liquid Glass Sheet 规范：
+/// 半屏 detent 下保留系统原生浮动液态玻璃背景，展开至大屏自动平滑过渡为实色）
 struct CalibrationSheet: View {
     @Bindable var viewModel: AltimeterViewModel
     @Environment(\.dismiss) private var dismiss
@@ -14,7 +15,7 @@ struct CalibrationSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 18) {
+                VStack(spacing: 16) {
                     currentStatusCard
                     quickCalibrationSection
                     manualAltitudeSection
@@ -28,14 +29,13 @@ struct CalibrationSheet: View {
                 .padding(.horizontal, 18)
                 .padding(.vertical, 14)
             }
-            .background(Color.black.ignoresSafeArea())
+            .adaptiveSheetCanvas()
             .navigationTitle("海拔校准")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .confirmationAction) {
                     Button("完成") { dismiss() }
                         .fontWeight(.semibold)
-                        .foregroundStyle(.white)
                 }
             }
         }
@@ -49,26 +49,26 @@ struct CalibrationSheet: View {
         }
     }
 
-    // MARK: - Current Calibration Status
+    // MARK: - Current Calibration Status (Content Layer — no glass-on-glass)
 
     private var currentStatusCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("当前校准基准")
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Color(white: 0.56))
+                    .foregroundStyle(Color(white: 0.60))
                 Spacer()
                 if let cal = viewModel.calibration {
                     Text(cal.method.label)
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(Color(red: 0.19, green: 0.82, blue: 0.35))
-                        .padding(.horizontal, 8)
+                        .padding(.horizontal, 9)
                         .padding(.vertical, 3)
-                        .background(Color(red: 0.19, green: 0.82, blue: 0.35).opacity(0.15), in: Capsule())
+                        .background(Color(red: 0.19, green: 0.82, blue: 0.35).opacity(0.16), in: Capsule())
                 } else {
                     Text("自动模式")
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Color(white: 0.6))
+                        .foregroundStyle(Color(white: 0.62))
                 }
             }
 
@@ -80,21 +80,17 @@ struct CalibrationSheet: View {
 
                     Text(String(format: "QNH %.1f hPa", cal.seaLevelPressureHPa))
                         .font(.system(size: 12, weight: .medium).monospacedDigit())
-                        .foregroundStyle(Color(white: 0.55))
+                        .foregroundStyle(Color(white: 0.58))
                 }
             } else {
                 Text("尚未锁定手动基准。气压计上线后会自动结合高精度 GPS 或地形高程平滑融合。")
                     .font(.system(size: 13))
-                    .foregroundStyle(Color(white: 0.65))
+                    .foregroundStyle(Color(white: 0.68))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
-        .background(Color(white: 0.09), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.75)
-        )
+        .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
     // MARK: - Quick 1-Tap Calibration
@@ -103,7 +99,7 @@ struct CalibrationSheet: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("一键校准")
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Color(white: 0.6))
+                .foregroundStyle(Color(white: 0.62))
 
             VStack(spacing: 10) {
                 quickActionButton(
@@ -155,7 +151,7 @@ struct CalibrationSheet: View {
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(isEnabled ? .white : Color(white: 0.4))
                     .frame(width: 36, height: 36)
-                    .background(Color.white.opacity(isEnabled ? 0.12 : 0.05), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .background(Color.white.opacity(isEnabled ? 0.12 : 0.05), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
@@ -163,7 +159,7 @@ struct CalibrationSheet: View {
                         .foregroundStyle(isEnabled ? .white : Color(white: 0.45))
                     Text(subtitle)
                         .font(.system(size: 11).monospacedDigit())
-                        .foregroundStyle(Color(white: 0.52))
+                        .foregroundStyle(Color(white: 0.56))
                         .lineLimit(1)
                 }
 
@@ -171,16 +167,12 @@ struct CalibrationSheet: View {
 
                 Image(systemName: "chevron.right")
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Color(white: 0.4))
+                    .foregroundStyle(Color(white: 0.44))
             }
-            .padding(13)
-            .background(Color(white: 0.09), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 15, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.75)
-            )
+            .padding(14)
+            .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(LiquidGlassFallbackButtonStyle(prominent: false, tint: .white))
         .disabled(!isEnabled)
     }
 
@@ -190,7 +182,7 @@ struct CalibrationSheet: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("手动输入已知海拔（如山顶界碑）")
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Color(white: 0.6))
+                .foregroundStyle(Color(white: 0.62))
 
             HStack(spacing: 10) {
                 HStack {
@@ -202,11 +194,11 @@ struct CalibrationSheet: View {
 
                     Text(viewModel.unit.symbol)
                         .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Color(white: 0.55))
+                        .foregroundStyle(Color(white: 0.58))
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 11)
-                .background(Color(white: 0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(Color.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
                 Button {
                     if let parsed = Double(manualAltitudeText.trimmingCharacters(in: .whitespacesAndNewlines)) {
@@ -218,21 +210,15 @@ struct CalibrationSheet: View {
                 } label: {
                     Text("应用")
                         .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(.black)
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 12)
-                        .background(.white, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
                 }
-                .buttonStyle(.plain)
+                .adaptiveGlassButton(prominent: true, tint: compassRed)
                 .disabled(Double(manualAltitudeText.trimmingCharacters(in: .whitespacesAndNewlines)) == nil)
             }
         }
         .padding(16)
-        .background(Color(white: 0.09), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.75)
-        )
+        .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
     // MARK: - QNH Sea Level Pressure Calibration
@@ -242,7 +228,7 @@ struct CalibrationSheet: View {
             HStack {
                 Text("海平面参考气压 (QNH)")
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Color(white: 0.6))
+                    .foregroundStyle(Color(white: 0.62))
                 Spacer()
                 Text(String(format: "%.2f hPa", qnhPressureHPa))
                     .font(.system(size: 14, weight: .semibold).monospacedDigit())
@@ -260,7 +246,7 @@ struct CalibrationSheet: View {
                    ) {
                     Text("推算海拔：\(viewModel.unit.formatPrecise(meters: previewAlt))")
                         .font(.system(size: 12, weight: .medium).monospacedDigit())
-                        .foregroundStyle(Color(white: 0.68))
+                        .foregroundStyle(Color(white: 0.70))
                 }
 
                 Spacer()
@@ -269,7 +255,7 @@ struct CalibrationSheet: View {
                     qnhPressureHPa = CalibrationState.standardSeaLevelPressureHPa
                 }
                 .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(Color(white: 0.6))
+                .foregroundStyle(Color(white: 0.65))
             }
 
             Button {
@@ -279,19 +265,13 @@ struct CalibrationSheet: View {
             } label: {
                 Text("按此 QNH 气压校准")
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 11)
-                    .background(Color.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .padding(.vertical, 8)
             }
-            .buttonStyle(.plain)
+            .adaptiveGlassButton(prominent: false)
         }
         .padding(16)
-        .background(Color(white: 0.09), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.75)
-        )
+        .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
     // MARK: - Reset
@@ -303,11 +283,9 @@ struct CalibrationSheet: View {
         } label: {
             Text("恢复自动传感器融合")
                 .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(compassRed)
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 13)
-                .background(compassRed.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .padding(.vertical, 10)
         }
-        .buttonStyle(.plain)
+        .adaptiveGlassButton(prominent: false, tint: compassRed)
     }
 }

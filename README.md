@@ -31,6 +31,13 @@
 3. 用数据线或无线调试连接 iPhone（iOS 17.0+），按 `⌘R` 编译安装。
    > 若希望直接用 XcodeGen 重新生成工程文件，可安装 `brew install xcodegen` 后执行 `xcodegen generate`。
 
+## 应用图标（iOS 18 深浅双色 + Liquid Glass）
+
+- **iOS 18 浅色 / 深色 / 着色（默认生效）**：位于 `Alti/Resources/Assets.xcassets/AppIcon.appiconset/`，已按 Apple HIG 配齐 `AppIcon-Light.png`（不透明 RGB）、`AppIcon-Dark.png`（透明底 RGBA，自动承接系统深色底座）、`AppIcon-Tinted.png`（高对比灰度）与标准 `Contents.json`，Xcode 16 / 26 开箱即用。
+- **iOS 26 Liquid Glass 多层矢量包**：位于 `Alti/Resources/Alti.icon/`（包含 `icon.json` 与 3 层纯矢量 SVG：`peak-rear.svg`、`peak-front.svg`、`apex-datum.svg`）。
+  - 在 Mac 上可直接用 Apple **Icon Composer** 打开微调折射、高光与模糊材质：`open -a "Icon Composer" Alti/Resources/Alti.icon`。
+  - 若使用 **Xcode 26** 构建 iOS 26 原生动态液态玻璃图标，可将 `Alti.icon` 拖入 Xcode 工程并将 Target 的 `App Icon` 名称设为 `Alti`。
+
 ## 项目结构
 
 ```text

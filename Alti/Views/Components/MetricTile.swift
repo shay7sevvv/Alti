@@ -40,6 +40,7 @@ struct MetricTile<Trailing: View>: View {
 
                 trailing()
             }
+            .frame(minHeight: 20)
 
             Text(value)
                 .font(.system(size: 20, weight: .semibold, design: .rounded).monospacedDigit())

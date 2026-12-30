@@ -1,7 +1,10 @@
 package com.alti.android.ui.screens
 
-import android.graphics.ColorMatrix
-import android.graphics.ColorMatrixColorFilter
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas as AndroidCanvas
+import android.graphics.Paint
+import android.graphics.drawable.BitmapDrawable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,9 +26,9 @@ import androidx.compose.material.icons.rounded.GpsFixed
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material3.Button
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SmallFloatingActionButton
@@ -51,13 +54,75 @@ import org.osmdroid.config.Configuration
 import org.osmdroid.events.MapListener
 import org.osmdroid.events.ScrollEvent
 import org.osmdroid.events.ZoomEvent
-import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.tileprovider.tilesource.XYTileSource
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
 
+private val CartoDarkMatterTiles = XYTileSource(
+    "CartoDarkMatter",
+    0,
+    19,
+    256,
+    ".png",
+    arrayOf(
+        "https://a.basemaps.cartocdn.com/dark_all/",
+        "https://b.basemaps.cartocdn.com/dark_all/",
+        "https://c.basemaps.cartocdn.com/dark_all/"
+    ),
+    "© OpenStreetMap contributors © CARTO"
+)
+
+private val CartoVoyagerTiles = XYTileSource(
+    "CartoVoyager",
+    0,
+    19,
+    256,
+    ".png",
+    arrayOf(
+        "https://a.basemaps.cartocdn.com/rastertiles/voyager/",
+        "https://b.basemaps.cartocdn.com/rastertiles/voyager/",
+        "https://c.basemaps.cartocdn.com/rastertiles/voyager/"
+    ),
+    "© OpenStreetMap contributors © CARTO"
+)
+
+private fun createUserLocationDotDrawable(context: Context): BitmapDrawable {
+    val density = context.resources.displayMetrics.density
+    val sizePx = (28f * density).toInt().coerceAtLeast(32)
+    val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    val canvas = AndroidCanvas(bitmap)
+    val cx = sizePx / 2f
+    val cy = sizePx / 2f
+
+    // 柔和蓝色外光晕
+    val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0x3D4C8DF6
+        style = Paint.Style.FILL
+    }
+    canvas.drawCircle(cx, cy, sizePx * 0.46f, haloPaint)
+
+    // 白色描边环
+    val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFFFFFFFF.toInt()
+        style = Paint.Style.FILL
+    }
+    canvas.drawCircle(cx, cy, sizePx * 0.27f, ringPaint)
+
+    // 核心钴蓝定位圆点
+    val corePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFF3B82F6.toInt()
+        style = Paint.Style.FILL
+    }
+    canvas.drawCircle(cx, cy, sizePx * 0.20f, corePaint)
+
+    return BitmapDrawable(context.resources, bitmap)
+}
+
 /**
- * Material 3 交互式地形高程探索屏（OSMDroid 免 API Key 地图 + 屏幕中央十字准星 + 底部悬浮 HUD 一键校准）
+ * Material 3 交互式地形高程探索屏：
+ * - 原生 CartoDB Dark Matter / Voyager 深浅矢量风底图（无反色发紫/水体变棕问题）
+ * - 极简蓝点定位标 + 屏幕中央十字准星 + 底部悬浮 HUD
  */
 @Composable
 fun TerrainMapScreen(
@@ -77,47 +142,40 @@ fun TerrainMapScreen(
     var centerLon by remember { mutableStateOf(defaultLon) }
     var hasAutoCentered by remember { mutableStateOf(false) }
     var calibratedFeedback by remember { mutableStateOf(false) }
+    val userDotDrawable = remember { createUserLocationDotDrawable(context) }
 
     val mapView = remember {
         Configuration.getInstance().userAgentValue = context.packageName
         MapView(context).apply {
-            setTileSource(TileSourceFactory.MAPNIK)
+            setTileSource(if (uiState.useDarkMapTiles) CartoDarkMatterTiles else CartoVoyagerTiles)
             setMultiTouchControls(true)
             controller.setZoom(14.5)
             controller.setCenter(GeoPoint(defaultLat, defaultLon))
         }
     }
 
-    // 跟随深色 / 浅色地图滤镜
+    // 切换真正的深色/浅色专业底图，避免 RGB 反色失真
     LaunchedEffect(uiState.useDarkMapTiles) {
-        if (uiState.useDarkMapTiles) {
-            val inverseDarkMatrix = ColorMatrix(
-                floatArrayOf(
-                    -0.88f, 0f, 0f, 0f, 232f,
-                    0f, -0.88f, 0f, 0f, 236f,
-                    0f, 0f, -0.88f, 0f, 244f,
-                    0f, 0f, 0f, 1f, 0f
-                )
-            )
-            mapView.overlayManager.tilesOverlay.setColorFilter(
-                ColorMatrixColorFilter(inverseDarkMatrix)
-            )
-        } else {
-            mapView.overlayManager.tilesOverlay.setColorFilter(null)
-        }
+        mapView.overlayManager.tilesOverlay.setColorFilter(null)
+        mapView.setTileSource(if (uiState.useDarkMapTiles) CartoDarkMatterTiles else CartoVoyagerTiles)
         mapView.invalidate()
     }
 
-    // 首次拿到 GPS 坐标时自动定位到用户位置并查询中心高程
+    // 拖动查询新点时重置按钮成功状态
+    LaunchedEffect(uiState.inspectedPin) {
+        calibratedFeedback = false
+    }
+
+    // 更新清爽蓝点定位标
     LaunchedEffect(snapshot.latitude, snapshot.longitude) {
         val lat = snapshot.latitude
         val lon = snapshot.longitude
         if (lat != null && lon != null) {
-            // 更新用户蓝点标记
             mapView.overlays.removeAll { it is Marker }
             val userMarker = Marker(mapView).apply {
                 position = GeoPoint(lat, lon)
-                title = "当前位置"
+                icon = userDotDrawable
+                infoWindow = null
                 setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
             }
             mapView.overlays.add(userMarker)
@@ -195,7 +253,7 @@ fun TerrainMapScreen(
             )
         }
 
-        // 右上角 Material 3 悬浮小操作按钮（暗/亮底图切换 + 回到当前位置）
+        // 右上角悬浮按钮（切换深浅专业底图 + 回到当前位置）
         Column(
             modifier = Modifier
                 .align(Alignment.TopEnd)
@@ -233,7 +291,7 @@ fun TerrainMapScreen(
             }
         }
 
-        // 底部 Material 3 ElevatedCard 高程查询与一键校准浮层
+        // 底部 Material 3 ElevatedCard 高程查询浮层
         ElevatedCard(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -328,6 +386,11 @@ fun TerrainMapScreen(
 
                 uiState.inspectedPin?.let { pin ->
                     Spacer(modifier = Modifier.height(4.dp))
+                    val actionLabel = when {
+                        calibratedFeedback -> "已应用该点高程基准"
+                        snapshot.hasBarometerHardware -> "以此点高程校准气压计"
+                        else -> "以此点高程校准基准"
+                    }
                     Button(
                         onClick = {
                             onCalibrateToPin(pin)
@@ -341,7 +404,7 @@ fun TerrainMapScreen(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(if (calibratedFeedback) "已用该点高程校准气压计" else "以此点高程校准气压计")
+                        Text(actionLabel)
                     }
                 }
             }

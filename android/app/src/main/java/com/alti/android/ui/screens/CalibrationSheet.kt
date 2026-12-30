@@ -13,9 +13,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AddToHomeScreen
+import androidx.compose.material.icons.automirrored.rounded.AddToHomeScreen
 import androidx.compose.material.icons.rounded.Landscape
 import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -55,6 +56,7 @@ fun CalibrationBottomSheet(
     uiState: AltimeterUiState,
     onDismiss: () -> Unit,
     onPinWidget: () -> Unit,
+    onOpenWidgetPermissions: () -> Unit,
     onCalibrateTerrain: () -> Unit,
     onCalibrateGps: () -> Unit,
     onCalibrateManualMeters: (Double) -> Unit,
@@ -91,7 +93,7 @@ fun CalibrationBottomSheet(
                 color = MaterialTheme.colorScheme.onSurface
             )
 
-            // 一键添加到桌面小组件（解决 HyperOS/MIUI/ColorOS 等系统默认隐藏「安卓小部件」入口）
+            // 一键添加到桌面小组件（适配小米 HyperOS/MIUI 桌面快捷方式权限与手动路径）
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
@@ -99,7 +101,7 @@ fun CalibrationBottomSheet(
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
                         text = "桌面小组件 · 零常驻耗电",
@@ -107,7 +109,7 @@ fun CalibrationBottomSheet(
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = "平时静态显示缓存海拔，点右上角按钮单次定位刷新。若系统桌面小部件商店里未直接显示，可直接一键添加到主屏幕。",
+                        text = "平时只展示缓存海拔，点右上角按钮单次定位刷新。小米/澎湃/Redmi 机型需先在权限页开启「桌面快捷方式」，一键添加才会生效。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -118,10 +120,26 @@ fun CalibrationBottomSheet(
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(Icons.Rounded.AddToHomeScreen, contentDescription = null)
+                        Icon(Icons.AutoMirrored.Rounded.AddToHomeScreen, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("一键添加到手机桌面")
                     }
+                    OutlinedButton(
+                        onClick = {
+                            onOpenWidgetPermissions()
+                            onDismiss()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.Settings, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("开启「桌面快捷方式」权限")
+                    }
+                    Text(
+                        text = "手动入口：桌面双指捏合 → 添加小部件 → 顶部「全部」→ 底部「安卓小部件」→ 海拔",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
 

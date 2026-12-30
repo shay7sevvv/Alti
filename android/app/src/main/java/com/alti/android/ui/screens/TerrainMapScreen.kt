@@ -21,9 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.GpsFixed
-import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
@@ -44,37 +42,58 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.alti.android.model.PinElevationQuery
 import com.alti.android.ui.AltimeterUiState
+import com.alti.android.ui.TerrainMapLayer
 import org.osmdroid.config.Configuration
 import org.osmdroid.events.MapListener
 import org.osmdroid.events.ScrollEvent
 import org.osmdroid.events.ZoomEvent
+import org.osmdroid.tileprovider.tilesource.ITileSource
 import org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase
+import org.osmdroid.tileprovider.tilesource.XYTileSource
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.util.MapTileIndex
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
 
 /**
- * Esri World Dark/Light Gray Canvas（WGS84，免 API Key，无水印，内置清晰中英双语路名，有效缩放级别 0..16）。
- * 注意 ArcGIS REST 瓦片顺序为 {z}/{y}/{x}。
+ * 专业地形等高线图 OpenTopoMap（WGS84，免 Key，含等高线 + 山体阴影 + 山峰海拔 + 中文标注，有效缩放 0..17）。
  */
-private class EsriCanvasTileSource(
+private val OpenTopoMapTiles = XYTileSource(
+    "OpenTopoMap",
+    0,
+    17,
+    256,
+    ".png",
+    arrayOf(
+        "https://a.tile.opentopomap.org/",
+        "https://b.tile.opentopomap.org/",
+        "https://c.tile.opentopomap.org/"
+    ),
+    "© OpenStreetMap contributors, SRTM | Map style: © OpenTopoMap (CC-BY-SA)"
+)
+
+/**
+ * ArcGIS REST 瓦片源（注意坐标顺序为 {z}/{y}/{x}）。
+ */
+private class EsriRestTileSource(
     name: String,
+    maxZoom: Int,
     baseUrl: String
 ) : OnlineTileSourceBase(
     name,
     0,
-    16,
+    maxZoom,
     256,
     "",
     arrayOf(baseUrl),
-    "© Esri, HERE, Garmin, OpenStreetMap"
+    "© Esri, Maxar, Earthstar Geographics"
 ) {
     override fun getTileURLString(pMapTileIndex: Long): String {
         val zoom = MapTileIndex.getZoom(pMapTileIndex)
@@ -84,15 +103,29 @@ private class EsriCanvasTileSource(
     }
 }
 
-private val EsriDarkGrayTiles = EsriCanvasTileSource(
+private val EsriWorldImageryTiles = EsriRestTileSource(
+    name = "EsriWorldImagery",
+    maxZoom = 17,
+    baseUrl = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/"
+)
+
+private val EsriDarkGrayTiles = EsriRestTileSource(
     name = "EsriDarkGrayCanvas",
+    maxZoom = 16,
     baseUrl = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/"
 )
 
-private val EsriLightGrayTiles = EsriCanvasTileSource(
-    name = "EsriLightGrayCanvas",
-    baseUrl = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/"
-)
+private fun TerrainMapLayer.toTileSource(): ITileSource = when (this) {
+    TerrainMapLayer.TOPO -> OpenTopoMapTiles
+    TerrainMapLayer.SATELLITE -> EsriWorldImageryTiles
+    TerrainMapLayer.DARK -> EsriDarkGrayTiles
+}
+
+private fun TerrainMapLayer.maxZoom(): Double = when (this) {
+    TerrainMapLayer.TOPO -> 17.0
+    TerrainMapLayer.SATELLITE -> 17.0
+    TerrainMapLayer.DARK -> 16.0
+}
 
 private fun createUserLocationDotDrawable(context: Context): BitmapDrawable {
     val density = context.resources.displayMetrics.density
@@ -128,8 +161,8 @@ private fun createUserLocationDotDrawable(context: Context): BitmapDrawable {
 
 /**
  * Material 3 交互式地形高程探索屏：
- * - 原生 Esri World Dark/Light Gray Canvas 深浅专业底图（免 Key、无水印、双语路名）
- * - 极简蓝点定位标 + 屏幕中央十字准星 + 底部悬浮 HUD
+ * - 默认加载真正的 OpenTopoMap 等高线+山体阴影地形图，支持一键切换「地形 / 卫星 / 暗色」
+ * - 高对比双环十字准星 + 蓝点定位标 + 底部悬浮 DEM 高程 HUD
  */
 @Composable
 fun TerrainMapScreen(
@@ -137,7 +170,7 @@ fun TerrainMapScreen(
     contentPadding: PaddingValues,
     onInspectCoordinate: (Double, Double) -> Unit,
     onCalibrateToPin: (PinElevationQuery) -> Unit,
-    onToggleMapTheme: () -> Unit
+    onSelectMapLayer: (TerrainMapLayer) -> Unit
 ) {
     val context = LocalContext.current
     val snapshot = uiState.snapshot
@@ -152,22 +185,26 @@ fun TerrainMapScreen(
     val userDotDrawable = remember { createUserLocationDotDrawable(context) }
 
     val mapView = remember {
-        Configuration.getInstance().userAgentValue = "AltiAndroid/1.1.1 (${context.packageName})"
+        Configuration.getInstance().userAgentValue = "AltiAndroid/1.1.2 (+https://github.com/shay7sevvv/Alti)"
         MapView(context).apply {
-            setTileSource(if (uiState.useDarkMapTiles) EsriDarkGrayTiles else EsriLightGrayTiles)
+            setTileSource(uiState.mapLayer.toTileSource())
             isTilesScaledToDpi = true
             minZoomLevel = 3.0
-            maxZoomLevel = 16.0
+            maxZoomLevel = uiState.mapLayer.maxZoom()
             setMultiTouchControls(true)
-            controller.setZoom(14.5)
+            controller.setZoom(13.5)
             controller.setCenter(GeoPoint(defaultLat, defaultLon))
         }
     }
 
-    // 切换真正的深色/浅色专业底图，避免 RGB 反色失真与 API Key 水印
-    LaunchedEffect(uiState.useDarkMapTiles) {
+    // 切换专业地形图层（等高线地形 / 卫星实景 / 极简暗色）
+    LaunchedEffect(uiState.mapLayer) {
         mapView.overlayManager.tilesOverlay.setColorFilter(null)
-        mapView.setTileSource(if (uiState.useDarkMapTiles) EsriDarkGrayTiles else EsriLightGrayTiles)
+        mapView.maxZoomLevel = uiState.mapLayer.maxZoom()
+        if (mapView.zoomLevelDouble > uiState.mapLayer.maxZoom()) {
+            mapView.controller.setZoom(uiState.mapLayer.maxZoom())
+        }
+        mapView.setTileSource(uiState.mapLayer.toTileSource())
         mapView.invalidate()
     }
 
@@ -222,7 +259,7 @@ fun TerrainMapScreen(
         }
     }
 
-    val crosshairColor = MaterialTheme.colorScheme.primary
+    val crosshairColor = Color(0xFFFF453A)
 
     Box(
         modifier = Modifier
@@ -234,70 +271,108 @@ fun TerrainMapScreen(
             modifier = Modifier.fillMaxSize()
         )
 
-        // 屏幕中央十字准星
+        // 屏幕中央高对比双描边十字准星（在亮色地形图、卫星图与暗色底图上均清晰可见）
         Canvas(
             modifier = Modifier
-                .size(34.dp)
+                .size(36.dp)
                 .align(Alignment.Center)
         ) {
             val r = 13.dp.toPx()
-            val stroke = 2.dp.toPx()
+            val outerStroke = 4.dp.toPx()
+            val innerStroke = 2.dp.toPx()
             val center = Offset(size.width / 2f, size.height / 2f)
-            drawCircle(
-                color = crosshairColor,
-                radius = r,
-                center = center,
-                style = Stroke(width = stroke)
+            val outlineColor = Color.White.copy(alpha = 0.85f)
+
+            drawCircle(color = outlineColor, radius = r, center = center, style = Stroke(width = outerStroke))
+            drawLine(
+                color = outlineColor,
+                start = Offset(center.x - 8.dp.toPx(), center.y),
+                end = Offset(center.x + 8.dp.toPx(), center.y),
+                strokeWidth = outerStroke
             )
+            drawLine(
+                color = outlineColor,
+                start = Offset(center.x, center.y - 8.dp.toPx()),
+                end = Offset(center.x, center.y + 8.dp.toPx()),
+                strokeWidth = outerStroke
+            )
+
+            drawCircle(color = crosshairColor, radius = r, center = center, style = Stroke(width = innerStroke))
             drawLine(
                 color = crosshairColor,
                 start = Offset(center.x - 8.dp.toPx(), center.y),
                 end = Offset(center.x + 8.dp.toPx(), center.y),
-                strokeWidth = stroke
+                strokeWidth = innerStroke
             )
             drawLine(
                 color = crosshairColor,
                 start = Offset(center.x, center.y - 8.dp.toPx()),
                 end = Offset(center.x, center.y + 8.dp.toPx()),
-                strokeWidth = stroke
+                strokeWidth = innerStroke
             )
         }
 
-        // 右上角悬浮按钮（切换深浅专业底图 + 回到当前位置）
-        Column(
+        // 左上角 Material 3 三段式图层切换胶囊（等高线地形 / 卫星 / 暗色）
+        Surface(
             modifier = Modifier
-                .align(Alignment.TopEnd)
+                .align(Alignment.TopStart)
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            shape = RoundedCornerShape(50),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+            tonalElevation = 4.dp,
+            shadowElevation = 4.dp
         ) {
+            Row(
+                modifier = Modifier.padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TerrainMapLayer.entries.forEach { layer ->
+                    val selected = layer == uiState.mapLayer
+                    Surface(
+                        onClick = { onSelectMapLayer(layer) },
+                        shape = RoundedCornerShape(50),
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            Color.Transparent
+                        }
+                    ) {
+                        Text(
+                            text = layer.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // 右上角回到当前位置按钮
+        if (snapshot.latitude != null && snapshot.longitude != null) {
             SmallFloatingActionButton(
-                onClick = onToggleMapTheme,
+                onClick = {
+                    val pt = GeoPoint(snapshot.latitude, snapshot.longitude)
+                    mapView.controller.animateTo(pt)
+                    centerLat = pt.latitude
+                    centerLon = pt.longitude
+                    onInspectCoordinate(pt.latitude, pt.longitude)
+                },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(16.dp),
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = MaterialTheme.colorScheme.onSurface
+                contentColor = MaterialTheme.colorScheme.primary
             ) {
                 Icon(
-                    imageVector = if (uiState.useDarkMapTiles) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                    contentDescription = "切换地图底图风格"
+                    imageVector = Icons.Rounded.MyLocation,
+                    contentDescription = "回到当前位置"
                 )
-            }
-
-            if (snapshot.latitude != null && snapshot.longitude != null) {
-                SmallFloatingActionButton(
-                    onClick = {
-                        val pt = GeoPoint(snapshot.latitude, snapshot.longitude)
-                        mapView.controller.animateTo(pt)
-                        centerLat = pt.latitude
-                        centerLon = pt.longitude
-                        onInspectCoordinate(pt.latitude, pt.longitude)
-                    },
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.MyLocation,
-                        contentDescription = "回到当前位置"
-                    )
-                }
             }
         }
 

@@ -2,6 +2,7 @@ package com.alti.android.widget
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.AppOpsManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -11,9 +12,11 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
+import android.net.Uri
 import android.os.Build
-import android.os.Bundle
 import android.os.CancellationSignal
+import android.os.Process
+import android.provider.Settings
 import android.widget.RemoteViews
 import androidx.core.content.ContextCompat
 import com.alti.android.MainActivity
@@ -29,6 +32,12 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.coroutines.resume
+
+enum class PinWidgetOutcome {
+    REQUESTED,
+    NEEDS_MIUI_SHORTCUT_PERMISSION,
+    UNSUPPORTED
+}
 
 /**
  * Material 3 零常驻耗电桌面小组件：
@@ -199,24 +208,82 @@ class AltiWidgetProvider : AppWidgetProvider() {
             }
         }
 
-        /**
-         * 调起系统原生「添加到桌面小组件」弹窗（Android 8.0+）。
-         * 在小米 HyperOS / MIUI、OPPO ColorOS、vivo OriginOS 等默认隐藏「安卓小部件」的桌面上，
-         * 可一键直接添加，无需在系统小部件商店最底部翻找。
-         */
-        fun requestPinWidget(context: Context): Boolean {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+        fun isXiaomiDevice(): Boolean {
+            val m = Build.MANUFACTURER.lowercase(Locale.ROOT)
+            val b = Build.BRAND.lowercase(Locale.ROOT)
+            return m.contains("xiaomi") || m.contains("redmi") || m.contains("poco") ||
+                b.contains("xiaomi") || b.contains("redmi") || b.contains("poco")
+        }
+
+        fun currentWidgetCount(context: Context): Int {
             val appContext = context.applicationContext
             val manager = AppWidgetManager.getInstance(appContext)
-            if (!manager.isRequestPinAppWidgetSupported) return false
-            val provider = ComponentName(appContext, AltiWidgetProvider::class.java)
-            val preview = buildRemoteViews(appContext, WidgetSnapshotStore.load(appContext))
-            val extras = Bundle().apply {
-                putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW, preview)
-            }
+            val component = ComponentName(appContext, AltiWidgetProvider::class.java)
+            return runCatching { manager.getAppWidgetIds(component).size }.getOrDefault(0)
+        }
+
+        /**
+         * 检测小米 MIUI / HyperOS 专属特殊权限「桌面快捷方式」(OP_INSTALL_SHORTCUT = 10017)。
+         * 返回 false 表示明确未授予；返回 null 表示无法反射检测。
+         */
+        fun hasMiuiShortcutPermission(context: Context): Boolean? {
             return runCatching {
-                manager.requestPinAppWidget(provider, extras, null)
+                val ops = context.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager
+                    ?: return@runCatching null
+                val method = AppOpsManager::class.java.getMethod(
+                    "checkOpNoThrow",
+                    Int::class.javaPrimitiveType,
+                    Int::class.javaPrimitiveType,
+                    String::class.java
+                )
+                val mode = method.invoke(ops, 10017, Process.myUid(), context.packageName) as? Int
+                when (mode) {
+                    AppOpsManager.MODE_ALLOWED -> true
+                    AppOpsManager.MODE_IGNORED, AppOpsManager.MODE_ERRORED, 5 /* MODE_ASK */ -> false
+                    else -> null
+                }
+            }.getOrNull()
+        }
+
+        /**
+         * 跳转到应用权限页（优先打开小米 MIUI/HyperOS 权限编辑器，失败回退系统应用详情页）。
+         */
+        fun openShortcutPermissionSettings(context: Context) {
+            val miuiIntent = Intent("miui.intent.action.APP_PERM_EDITOR").apply {
+                putExtra("extra_pkgname", context.packageName)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            val fallbackIntent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.fromParts("package", context.packageName, null)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            val openedMiui = runCatching {
+                context.startActivity(miuiIntent)
+                true
             }.getOrDefault(false)
+            if (!openedMiui) {
+                runCatching { context.startActivity(fallbackIntent) }
+            }
+        }
+
+        /**
+         * 调起系统原生「添加到桌面小组件」（Android 8.0+）。
+         * - 传 extras = null 避开部分 MIUI/HyperOS 桌面解析 EXTRA_APPWIDGET_PREVIEW 静默丢弃的问题；
+         * - 若检测到小米机型未开启「桌面快捷方式」权限，直接返回 NEEDS_MIUI_SHORTCUT_PERMISSION 引导用户开启。
+         */
+        fun requestPinWidget(context: Context): PinWidgetOutcome {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return PinWidgetOutcome.UNSUPPORTED
+            val appContext = context.applicationContext
+            if (isXiaomiDevice() && hasMiuiShortcutPermission(appContext) == false) {
+                return PinWidgetOutcome.NEEDS_MIUI_SHORTCUT_PERMISSION
+            }
+            val manager = AppWidgetManager.getInstance(appContext)
+            if (!manager.isRequestPinAppWidgetSupported) return PinWidgetOutcome.UNSUPPORTED
+            val provider = ComponentName(appContext, AltiWidgetProvider::class.java)
+            val ok = runCatching {
+                manager.requestPinAppWidget(provider, null, null)
+            }.getOrDefault(false)
+            return if (ok) PinWidgetOutcome.REQUESTED else PinWidgetOutcome.UNSUPPORTED
         }
 
         private fun buildRemoteViews(context: Context, cache: WidgetAltitudeCache): RemoteViews {

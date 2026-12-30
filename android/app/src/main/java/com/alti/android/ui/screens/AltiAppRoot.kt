@@ -154,7 +154,7 @@ fun AltiAppRoot(
                         )
                     }
                 },
-                onToggleMapTheme = { viewModel.toggleMapTileTheme() }
+                onSelectMapLayer = { layer -> viewModel.setMapLayer(layer) }
             )
         }
     }
@@ -165,6 +165,9 @@ fun AltiAppRoot(
         CalibrationBottomSheet(
             uiState = uiState,
             onDismiss = { showCalibrationSheet = false },
+            onOpenWidgetPermissions = {
+                com.alti.android.widget.AltiWidgetProvider.openShortcutPermissionSettings(context)
+            },
             onPinWidget = {
                 // 先同步最新快照，保证刚添加到桌面的小组件立即显示当前海拔
                 if (uiState.snapshot.displayAltitudeMeters != null) {
@@ -176,12 +179,43 @@ fun AltiAppRoot(
                         )
                     )
                 }
-                val launched = com.alti.android.widget.AltiWidgetProvider.requestPinWidget(context)
+                val beforeCount = com.alti.android.widget.AltiWidgetProvider.currentWidgetCount(context)
+                val outcome = com.alti.android.widget.AltiWidgetProvider.requestPinWidget(context)
                 scope.launch {
-                    if (launched) {
-                        snackbarHostState.showSnackbar("已请求添加到桌面，请在系统弹窗中确认")
-                    } else {
-                        snackbarHostState.showSnackbar("请在桌面长按 → 小部件 → 最底部「安卓小部件」中选择「海拔」")
+                    when (outcome) {
+                        com.alti.android.widget.PinWidgetOutcome.NEEDS_MIUI_SHORTCUT_PERMISSION -> {
+                            val res = snackbarHostState.showSnackbar(
+                                message = "请先开启「桌面快捷方式」权限，再一键添加小组件",
+                                actionLabel = "去开启",
+                                duration = androidx.compose.material3.SnackbarDuration.Long
+                            )
+                            if (res == androidx.compose.material3.SnackbarResult.ActionPerformed) {
+                                com.alti.android.widget.AltiWidgetProvider.openShortcutPermissionSettings(context)
+                            }
+                        }
+
+                        com.alti.android.widget.PinWidgetOutcome.REQUESTED -> {
+                            kotlinx.coroutines.delay(550L)
+                            val afterCount = com.alti.android.widget.AltiWidgetProvider.currentWidgetCount(context)
+                            if (afterCount > beforeCount) {
+                                snackbarHostState.showSnackbar("已直接添加到手机桌面，返回主屏幕即可看到")
+                            } else if (com.alti.android.widget.AltiWidgetProvider.isXiaomiDevice()) {
+                                val res = snackbarHostState.showSnackbar(
+                                    message = "小米/澎湃需开启「桌面快捷方式」权限，或在桌面「安卓小部件」中手动添加",
+                                    actionLabel = "去开启",
+                                    duration = androidx.compose.material3.SnackbarDuration.Long
+                                )
+                                if (res == androidx.compose.material3.SnackbarResult.ActionPerformed) {
+                                    com.alti.android.widget.AltiWidgetProvider.openShortcutPermissionSettings(context)
+                                }
+                            } else {
+                                snackbarHostState.showSnackbar("已请求添加到桌面，请在系统弹窗中确认")
+                            }
+                        }
+
+                        com.alti.android.widget.PinWidgetOutcome.UNSUPPORTED -> {
+                            snackbarHostState.showSnackbar("请在桌面双指捏合 → 添加小部件 →「全部」→ 底部「安卓小部件」中选择「海拔」")
+                        }
                     }
                 }
             },

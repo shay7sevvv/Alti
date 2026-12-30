@@ -23,6 +23,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+enum class TerrainMapLayer(val label: String) {
+    TOPO("地形"),
+    SATELLITE("卫星"),
+    DARK("暗色")
+}
+
 data class AltimeterUiState(
     val snapshot: AltitudeSnapshot = AltitudeSnapshot(),
     val calibration: CalibrationState? = null,
@@ -34,7 +40,7 @@ data class AltimeterUiState(
     val inspectedPin: PinElevationQuery? = null,
     val isInspectingPin: Boolean = false,
     val pinError: String? = null,
-    val useDarkMapTiles: Boolean = true
+    val mapLayer: TerrainMapLayer = TerrainMapLayer.TOPO
 ) {
     val effectiveSeaLevelPressureHPa: Double
         get() {
@@ -91,8 +97,8 @@ class AltimeterViewModel(
         }
     }
 
-    fun toggleMapTileTheme() {
-        _uiState.update { it.copy(useDarkMapTiles = !it.useDarkMapTiles) }
+    fun setMapLayer(layer: TerrainMapLayer) {
+        _uiState.update { it.copy(mapLayer = layer) }
     }
 
     fun onHeadingUpdate(degrees: Double) {

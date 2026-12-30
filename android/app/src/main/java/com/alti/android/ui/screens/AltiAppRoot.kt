@@ -2,27 +2,28 @@ package com.alti.android.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Explore
-import androidx.compose.material.icons.rounded.GpsFixed
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Terrain
-import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -43,10 +44,9 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /**
- * Material 3 应用根框架：
- * - Edge-to-Edge Scaffold + CenterAlignedTopAppBar + SingleChoiceSegmentedButtonRow (m/ft)
- * - Material 3 NavigationBar（海拔仪 / 地形图）
- * - ExtendedFloatingActionButton（快捷校准入口）+ ModalBottomSheet
+ * Material 3 应用根框架（v1.0.1 一屏零遮挡布局）：
+ * - 左对齐平衡 TopAppBar：左侧航向，右侧紧凑 m/ft 切换 + 校准入口（彻底移除遮挡卡片的右下角 FAB）
+ * - 底部 Material 3 NavigationBar：海拔仪 / 地形图
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -63,21 +63,21 @@ fun AltiAppRoot(
 
     Scaffold(
         topBar = {
-            CenterAlignedTopAppBar(
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+            TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface
                 ),
                 title = {
                     val heading = uiState.snapshot.headingDegrees
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Explore,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                         Text(
                             text = if (heading != null) {
@@ -90,21 +90,25 @@ fun AltiAppRoot(
                     }
                 },
                 actions = {
-                    SingleChoiceSegmentedButtonRow(
-                        modifier = Modifier.padding(end = 12.dp)
+                    Row(
+                        modifier = Modifier.padding(end = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        AltitudeUnit.entries.forEachIndexed { index, option ->
-                            SegmentedButton(
-                                selected = uiState.unit == option,
-                                onClick = { viewModel.setUnit(option) },
-                                shape = SegmentedButtonDefaults.itemShape(
-                                    index = index,
-                                    count = AltitudeUnit.entries.size
-                                ),
-                                icon = {}
-                            ) {
-                                Text(option.symbol, style = MaterialTheme.typography.labelMedium)
-                            }
+                        CompactUnitSwitcher(
+                            selectedUnit = uiState.unit,
+                            onSelect = { viewModel.setUnit(it) }
+                        )
+
+                        FilledTonalIconButton(
+                            onClick = { showCalibrationSheet = true },
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Tune,
+                                contentDescription = "海拔与气压校准",
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                     }
                 }
@@ -126,15 +130,6 @@ fun AltiAppRoot(
                 )
             }
         },
-        floatingActionButton = {
-            if (selectedTab == 0) {
-                ExtendedFloatingActionButton(
-                    onClick = { showCalibrationSheet = true },
-                    icon = { Icon(Icons.Rounded.GpsFixed, contentDescription = null) },
-                    text = { Text("校准") }
-                )
-            }
-        },
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { innerPadding ->
         when (selectedTab) {
@@ -144,8 +139,7 @@ fun AltiAppRoot(
                 onRequestLocationPermission = onRequestLocationPermission,
                 onOpenCalibration = { showCalibrationSheet = true },
                 onRefreshTerrain = { viewModel.refreshTerrainElevation(force = true) },
-                onToggleCoordinateFormat = { viewModel.toggleCoordinateFormat() },
-                onOpenMapTab = { selectedTab = 1 }
+                onToggleCoordinateFormat = { viewModel.toggleCoordinateFormat() }
             )
 
             else -> TerrainMapScreen(
@@ -156,7 +150,7 @@ fun AltiAppRoot(
                     viewModel.calibrateToPin(pin)
                     scope.launch {
                         snackbarHostState.showSnackbar(
-                            "已按 ${uiState.unit.formatPrecise(pin.elevationMeters)} 校准气压计"
+                            "已按 ${uiState.unit.formatPrecise(pin.elevationMeters)} 校准基准"
                         )
                     }
                 },
@@ -193,5 +187,54 @@ fun AltiAppRoot(
                 scope.launch { snackbarHostState.showSnackbar("已恢复自动传感器融合") }
             }
         )
+    }
+}
+
+@Composable
+private fun CompactUnitSwitcher(
+    selectedUnit: AltitudeUnit,
+    onSelect: (AltitudeUnit) -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.height(36.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            AltitudeUnit.entries.forEach { option ->
+                val selected = option == selectedUnit
+                Surface(
+                    onClick = { onSelect(option) },
+                    shape = RoundedCornerShape(50),
+                    color = if (selected) {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
+                    modifier = Modifier
+                        .height(30.dp)
+                        .width(38.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = option.symbol,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
+                }
+            }
+        }
     }
 }

@@ -34,11 +34,20 @@ final class AltimeterViewModelTests: XCTestCase {
         XCTAssertEqual(vm.relativeChangeSinceAnchorMeters ?? 0, 12.5, accuracy: 0.01)
     }
 
-    func testHeightAboveGroundCalculation() {
-        var snapshot = AltitudeSnapshot()
-        snapshot.displayAltitudeMeters = 152.0
-        snapshot.terrainElevationMeters = 100.0
-        XCTAssertEqual(snapshot.heightAboveGroundMeters ?? 0, 52.0, accuracy: 0.01)
+    func testHeightAboveGroundCalculationRespectsAccuracyGate() {
+        var reliable = AltitudeSnapshot()
+        reliable.displayAltitudeMeters = 152.0
+        reliable.source = .fusedBarometer
+        reliable.verticalAccuracyMeters = 3.5
+        reliable.terrainElevationMeters = 100.0
+        XCTAssertEqual(reliable.heightAboveGroundMeters ?? 0, 52.0, accuracy: 0.01)
+
+        var noisy = AltitudeSnapshot()
+        noisy.displayAltitudeMeters = 13.2
+        noisy.source = .gpsOnly
+        noisy.verticalAccuracyMeters = 101.0
+        noisy.terrainElevationMeters = 4.0
+        XCTAssertNil(noisy.heightAboveGroundMeters)
     }
 }
 

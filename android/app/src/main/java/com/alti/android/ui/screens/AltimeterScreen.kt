@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apartment
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Height
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Landscape
 import androidx.compose.material.icons.rounded.LocationOff
 import androidx.compose.material.icons.rounded.MyLocation
@@ -56,6 +57,11 @@ import com.alti.android.ui.theme.SignalRed
 import java.util.Locale
 import kotlin.math.abs
 
+/**
+ * Material 3 一屏全览海拔主屏（v1.0.1）：
+ * - 紧凑 Hero 仪表盘 + 自适应硬件遥测网格（无气压计时自动折叠冗余空卡）+ 完整坐标条
+ * - 一屏零滚动、零遮挡展示全部核心信息
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AltimeterScreen(
@@ -64,8 +70,7 @@ fun AltimeterScreen(
     onRequestLocationPermission: () -> Unit,
     onOpenCalibration: () -> Unit,
     onRefreshTerrain: () -> Unit,
-    onToggleCoordinateFormat: () -> Unit,
-    onOpenMapTab: () -> Unit
+    onToggleCoordinateFormat: () -> Unit
 ) {
     val haptics = LocalHapticFeedback.current
     val snapshot = uiState.snapshot
@@ -75,14 +80,14 @@ fun AltimeterScreen(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(contentPadding)
-            .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (!uiState.hasLocationPermission) {
             LocationPermissionCard(onRequestPermission = onRequestLocationPermission)
         }
 
-        // Material 3 Hero 海拔主仪表容器（surfaceContainer + 28dp 大圆角）
+        // 1. Hero 海拔主仪表容器（紧凑比例，确保整页一屏装下）
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(28.dp),
@@ -91,13 +96,12 @@ fun AltimeterScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 20.dp),
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // 数据源 & 精度状态胶囊行
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     val dotColor = when (snapshot.accuracyTier) {
                         AccuracyTier.HIGH -> SignalGreen
@@ -141,9 +145,9 @@ fun AltimeterScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(6.dp))
 
-                // 超大等宽主海拔读数
+                // 超大等宽海拔主读数
                 Row(
                     verticalAlignment = Alignment.Bottom,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -163,24 +167,23 @@ fun AltimeterScreen(
                             text = uiState.unit.symbol,
                             style = MaterialTheme.typography.headlineMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(bottom = 10.dp)
+                            modifier = Modifier.padding(bottom = 8.dp)
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(4.dp))
 
-                // 动态精密标尺
                 AltitudeScaleRuler(
                     altitudeMeters = snapshot.displayAltitudeMeters,
                     unit = uiState.unit
                 )
 
-                // 次级指标微胶囊：相对高度变化 & 离地高度 (AGL)
                 val relDelta = snapshot.barometricRelativeDeltaMeters
                 val agl = snapshot.heightAboveGroundMeters?.takeIf { abs(it) >= 2.5 }
-                if (relDelta != null || agl != null) {
-                    Spacer(modifier = Modifier.height(10.dp))
+
+                if (relDelta != null || agl != null || snapshot.isIndoorTerrainFallback) {
+                    Spacer(modifier = Modifier.height(6.dp))
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
                     ) {
@@ -220,12 +223,20 @@ fun AltimeterScreen(
                                 border = null
                             )
                         }
+                        if (snapshot.isIndoorTerrainFallback) {
+                            Text(
+                                text = "室内 GPS 信号弱，已锁定稳定地形高程",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 2.dp)
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // 2×2 Material 3 Tonal 遥测网格
+        // 2. 第一行遥测：GPS 海拔 + 地形 DEM 高程（始终显示）
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -236,7 +247,10 @@ fun AltimeterScreen(
                 ?: "--"
             val gpsSub = snapshot.gpsVerticalAccuracyMeters
                 ?.takeIf { it >= 0.0 }
-                ?.let { "垂直精度 ${uiState.unit.formatAccuracy(it)}" }
+                ?.let { acc ->
+                    val prefix = if (acc > 35.0) "信号弱 " else "垂直精度 "
+                    "$prefix${uiState.unit.formatAccuracy(acc)}"
+                }
                 ?: "室内或搜星中"
 
             MetricCard(
@@ -287,41 +301,37 @@ fun AltimeterScreen(
             )
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            val pressureVal = snapshot.pressureHPa
-                ?.let { String.format(Locale.US, "%.1f hPa", it) }
-                ?: if (snapshot.hasBarometerHardware) "读取中" else "无传感器"
+        // 3. 气压计遥测：仅在设备具备气压计硬件时展示完整双卡；无气压计则折叠为一行紧凑说明，不浪费屏幕空间
+        if (snapshot.hasBarometerHardware) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                val pressureVal = snapshot.pressureHPa
+                    ?.let { String.format(Locale.US, "%.1f hPa", it) }
+                    ?: "读取中"
 
-            MetricCard(
-                title = "大气压强",
-                value = pressureVal,
-                subtitle = String.format(Locale.US, "QNH %.1f hPa", uiState.effectiveSeaLevelPressureHPa),
-                icon = Icons.Rounded.Speed,
-                iconTint = SignalAmber,
-                modifier = Modifier.weight(1f)
-            )
+                MetricCard(
+                    title = "大气压强",
+                    value = pressureVal,
+                    subtitle = String.format(Locale.US, "QNH %.1f hPa", uiState.effectiveSeaLevelPressureHPa),
+                    icon = Icons.Rounded.Speed,
+                    iconTint = SignalAmber,
+                    modifier = Modifier.weight(1f)
+                )
 
-            val baroStatusVal = if (snapshot.hasBarometerHardware) "已启用" else "不可用"
-            val baroStatusSub = if (snapshot.hasBarometerHardware) {
-                "气压相对追踪在线"
-            } else {
-                "使用 GPS 与地形高程"
+                MetricCard(
+                    title = "气压计融合",
+                    value = "已启用",
+                    subtitle = "实时气压追踪在线",
+                    icon = Icons.Rounded.Sensors,
+                    iconTint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f)
+                )
             }
-
-            MetricCard(
-                title = "气压计状态",
-                value = baroStatusVal,
-                subtitle = baroStatusSub,
-                icon = Icons.Rounded.Sensors,
-                iconTint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.weight(1f)
-            )
         }
 
-        // 当前坐标卡（点击切换 度分秒 / 十进制）
+        // 4. 当前坐标卡（一屏完整展示，点击切换度分秒/十进制）
         Card(
             onClick = {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -336,7 +346,7 @@ fun AltimeterScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .padding(horizontal = 16.dp, vertical = 13.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -346,7 +356,7 @@ fun AltimeterScreen(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Spacer(modifier = Modifier.height(3.dp))
+                    Spacer(modifier = Modifier.height(2.dp))
                     val coordText = if (snapshot.latitude != null && snapshot.longitude != null) {
                         uiState.coordinateFormat.format(snapshot.latitude, snapshot.longitude)
                     } else {
@@ -367,50 +377,40 @@ fun AltimeterScreen(
                         text = uiState.coordinateFormat.shortLabel,
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
                     )
                 }
             }
         }
 
-        // 快速跳转地图高程探索卡片
-        Card(
-            onClick = onOpenMapTab,
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.secondaryContainer
-            )
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+        // 5. 无气压计硬件时的极简单行状态提示（替代原先两张浪费空间的空卡片）
+        if (!snapshot.hasBarometerHardware) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLowest
             ) {
-                Column {
-                    Text(
-                        text = "地图地形选点查高程",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Info,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(15.dp)
                     )
                     Text(
-                        text = "拖动十字准星查询全球任意点 DEM 高程并一键校准气压计",
+                        text = "本机无气压计 · 已自动采用 GPS 与 DEM 地形高程模式",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Icon(
-                    imageVector = Icons.Rounded.Landscape,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer
-                )
             }
         }
-
-        // 给 ExtendedFAB 留出底部安全滚距
-        Spacer(modifier = Modifier.height(76.dp))
     }
 }
 
@@ -426,7 +426,7 @@ private fun LocationPermissionCard(onRequestPermission: () -> Unit) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {

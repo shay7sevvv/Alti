@@ -147,12 +147,21 @@ data class AltitudeSnapshot(
     val terrainProviderName: String? = null,
     val terrainUpdatedAtMillis: Long? = null
 ) {
+    /** 仅在高精度定位或已校准气压融合（垂直精度 ≤ 15m 且非地形兜底）时展示可信离地高度 AGL */
     val heightAboveGroundMeters: Double?
         get() {
+            if (source == AltitudeSource.TERRAIN_FALLBACK || source == AltitudeSource.ACQUIRING) return null
+            val vAcc = verticalAccuracyMeters ?: return null
+            if (vAcc < 0.0 || vAcc > 15.0) return null
             val current = displayAltitudeMeters ?: return null
             val ground = terrainElevationMeters ?: return null
             return current - ground
         }
+
+    /** 当前是否处于“室内 GPS 信号弱，已自动采用地形 DEM 高程兜底”状态 */
+    val isIndoorTerrainFallback: Boolean
+        get() = source == AltitudeSource.TERRAIN_FALLBACK &&
+            (gpsVerticalAccuracyMeters == null || gpsVerticalAccuracyMeters < 0.0 || gpsVerticalAccuracyMeters > 35.0)
 
     val accuracyTier: AccuracyTier
         get() = AccuracyTier.fromVerticalAccuracy(verticalAccuracyMeters)

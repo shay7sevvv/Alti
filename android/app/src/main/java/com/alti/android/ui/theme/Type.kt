@@ -10,8 +10,8 @@ val AltiTypography = Typography(
     displayLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Light,
-        fontSize = 72.sp,
-        lineHeight = 78.sp,
+        fontSize = 64.sp,
+        lineHeight = 68.sp,
         letterSpacing = (-1.5).sp,
         fontFeatureSettings = "tnum"
     ),

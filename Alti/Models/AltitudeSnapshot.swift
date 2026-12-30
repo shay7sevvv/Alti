@@ -48,13 +48,21 @@ struct AltitudeSnapshot: Equatable, Sendable {
     var terrainProviderName: String?
     var terrainUpdatedAt: Date?
 
-    /// 离地高度估算 AGL（当前海拔 - 地面地形高程），适合查看楼层高度或飞行高度
+    /// 离地高度估算 AGL（仅在高精度或已校准融合 ≤ 15m 且非地形兜底时展示）
     var heightAboveGroundMeters: Double? {
-        guard let current = displayAltitudeMeters,
+        guard source != .terrainFallback && source != .acquiring,
+              let vAcc = verticalAccuracyMeters, vAcc >= 0, vAcc <= 15.0,
+              let current = displayAltitudeMeters,
               let ground = terrainElevationMeters else {
             return nil
         }
         return current - ground
+    }
+
+    /// 是否处于室内弱 GPS 自动切地形 DEM 兜底状态
+    var isIndoorTerrainFallback: Bool {
+        source == .terrainFallback &&
+            ((gpsVerticalAccuracyMeters ?? -1) < 0 || (gpsVerticalAccuracyMeters ?? 999) > 35.0)
     }
 
     var accuracyTier: AccuracyTier {

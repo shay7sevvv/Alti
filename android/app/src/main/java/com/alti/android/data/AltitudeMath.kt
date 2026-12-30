@@ -56,6 +56,23 @@ object AltitudeMath {
         return previous + clamped * (incoming - previous)
     }
 
+    /** 按 GPS 垂直精度动态衰减滤波权重，精度越差越强阻尼 */
+    fun adaptiveGpsAlpha(verticalAccuracyMeters: Double?): Double {
+        val acc = verticalAccuracyMeters ?: return 0.12
+        return when {
+            acc <= 8.0 -> 0.40
+            acc <= 20.0 -> 0.22
+            acc <= 35.0 -> 0.12
+            else -> 0.06
+        }
+    }
+
+    /** 死区防抖：微小抖动不触发显示数值来回跳动 */
+    fun stabilizeWithDeadband(previous: Double?, incoming: Double, deadbandMeters: Double = 0.6): Double {
+        if (previous == null) return incoming
+        return if (kotlin.math.abs(incoming - previous) < deadbandMeters) previous else incoming
+    }
+
     /** Haversine 球面距离（米） */
     fun distanceMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
         val earthRadius = 6_371_000.0

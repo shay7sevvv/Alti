@@ -107,10 +107,11 @@ class AltimeterViewModel(
             (reading.verticalAccuracyMeters ?: -1.0) >= 0.0
 
         val filteredGps = if (validVertical) {
-            val alpha = if ((reading.verticalAccuracyMeters ?: 99.0) <= 10.0) 0.45 else 0.20
-            val next = AltitudeMath.lowPassFilter(smoothedGpsAltitude, reading.altitudeMeters!!, alpha)
-            smoothedGpsAltitude = next
-            next
+            val alpha = AltitudeMath.adaptiveGpsAlpha(reading.verticalAccuracyMeters)
+            val smoothed = AltitudeMath.lowPassFilter(smoothedGpsAltitude, reading.altitudeMeters!!, alpha)
+            val stabilized = AltitudeMath.stabilizeWithDeadband(smoothedGpsAltitude, smoothed, deadbandMeters = 0.6)
+            smoothedGpsAltitude = stabilized
+            stabilized
         } else {
             currentState.snapshot.gpsAltitudeMeters
         }
@@ -309,25 +310,36 @@ class AltimeterViewModel(
         val snap = state.snapshot
         val cal = state.calibration
         val stdBaroAlt = latestStandardPressureAltitude
+        val gpsAcc = snap.gpsVerticalAccuracyMeters
+        val hasReliableGps = snap.gpsAltitudeMeters != null && gpsAcc != null && gpsAcc in 0.0..35.0
+        val hasAnyGps = snap.gpsAltitudeMeters != null && gpsAcc != null && gpsAcc >= 0.0
 
         val (displayAlt, source, vAcc) = when {
+            // 1. 优先：已校准气压融合（室外/室内爬楼最平滑）
             cal != null && stdBaroAlt != null -> {
                 val fused = AltitudeMath.fusedAltitudeMeters(cal, stdBaroAlt)
                 val acc = when (cal.method) {
                     CalibrationMethod.MANUAL_ALTITUDE -> 1.5
                     CalibrationMethod.MANUAL_QNH -> 3.0
                     CalibrationMethod.TERRAIN_DEM -> 3.5
-                    CalibrationMethod.GPS_LOCK -> minOf(snap.gpsVerticalAccuracyMeters ?: 6.0, 6.0)
+                    CalibrationMethod.GPS_LOCK -> minOf(gpsAcc ?: 6.0, 6.0)
                 }
                 Triple(fused, AltitudeSource.FUSED_BAROMETER, acc)
             }
 
-            snap.gpsAltitudeMeters != null && (snap.gpsVerticalAccuracyMeters ?: -1.0) >= 0.0 -> {
-                Triple(snap.gpsAltitudeMeters, AltitudeSource.GPS_ONLY, snap.gpsVerticalAccuracyMeters)
+            // 2. 次选：可信室外 GPS 卫星垂直高度（精度 ≤ 35m）
+            hasReliableGps -> {
+                Triple(snap.gpsAltitudeMeters, AltitudeSource.GPS_ONLY, gpsAcc)
             }
 
+            // 3. 室内/高楼 GPS 精度差于 ±35m 或无卫星高度时，自动采用稳定的地形 DEM 高程避免乱跳
             snap.terrainElevationMeters != null -> {
                 Triple(snap.terrainElevationMeters, AltitudeSource.TERRAIN_FALLBACK, 10.0)
+            }
+
+            // 4. 离线且尚无地形数据时，退回强阻尼弱 GPS
+            hasAnyGps -> {
+                Triple(snap.gpsAltitudeMeters, AltitudeSource.GPS_ONLY, gpsAcc)
             }
 
             else -> Triple(null, AltitudeSource.ACQUIRING, null)

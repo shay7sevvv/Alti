@@ -344,18 +344,24 @@ final class AltimeterViewModel {
         snapshot.gpsVerticalAccuracyMeters = reading.verticalAccuracyMeters
 
         if reading.hasValidVerticalFix {
-            let filtered = AltitudeMath.lowPassFilter(
+            let alpha = AltitudeMath.adaptiveGpsAlpha(verticalAccuracyMeters: reading.verticalAccuracyMeters)
+            let smoothed = AltitudeMath.lowPassFilter(
                 previous: smoothedGPSAltitudeMeters,
                 incoming: reading.altitudeMeters,
-                alpha: reading.verticalAccuracyMeters <= 10 ? 0.45 : 0.2
+                alpha: alpha
             )
-            smoothedGPSAltitudeMeters = filtered
-            snapshot.gpsAltitudeMeters = filtered
+            let stabilized = AltitudeMath.stabilizeWithDeadband(
+                previous: smoothedGPSAltitudeMeters,
+                incoming: smoothed,
+                deadbandMeters: 0.6
+            )
+            smoothedGPSAltitudeMeters = stabilized
+            snapshot.gpsAltitudeMeters = stabilized
 
             // 若尚未手动校准且气压计已在线，遇到高精度 GPS 时自动锚定气压计基准
             if !hasUserManualCalibration && calibration == nil && reading.verticalAccuracyMeters <= 10,
                snapshot.relativeAltitudeMeters != nil {
-                applyCalibration(referenceAltitudeMeters: filtered, method: .gpsLock, isManual: false)
+                applyCalibration(referenceAltitudeMeters: stabilized, method: .gpsLock, isManual: false)
             }
         }
 
@@ -439,29 +445,40 @@ final class AltimeterViewModel {
             return
         }
 
-        // 2. 次选：iOS 15+ CoreMotion 硬件绝对海拔融合
-        if let absAlt = snapshot.absoluteBarometerAltitudeMeters {
+        // 2. 次选：iOS 15+ CoreMotion 硬件绝对海拔融合（精度合理时）
+        if let absAlt = snapshot.absoluteBarometerAltitudeMeters,
+           (snapshot.absoluteBarometerAccuracyMeters ?? 10.0) <= 25.0 {
             snapshot.displayAltitudeMeters = absAlt
             snapshot.source = .absoluteBarometer
             snapshot.verticalAccuracyMeters = snapshot.absoluteBarometerAccuracyMeters
             return
         }
 
-        // 3. 再次：纯 GPS 卫星垂直海拔
+        // 3. 再次：可信室外 GPS 卫星垂直海拔（精度 ≤ 35m）
         if let gpsAlt = snapshot.gpsAltitudeMeters,
            let vAcc = snapshot.gpsVerticalAccuracyMeters,
-           vAcc >= 0 {
+           vAcc >= 0 && vAcc <= 35.0 {
             snapshot.displayAltitudeMeters = gpsAlt
             snapshot.source = .gpsOnly
             snapshot.verticalAccuracyMeters = vAcc
             return
         }
 
-        // 4. 兜底：地图 DEM 地形地面高程（室内无卫星高度时依然可用）
+        // 4. 室内/高楼 GPS 精度差于 ±35m 或无卫星高度时，自动优先展示稳定的地图 DEM 地形高程
         if let terrain = snapshot.terrainElevationMeters {
             snapshot.displayAltitudeMeters = terrain
             snapshot.source = .terrainFallback
             snapshot.verticalAccuracyMeters = 10.0
+            return
+        }
+
+        // 5. 离线且尚无地形高程时，退回强阻尼弱 GPS
+        if let gpsAlt = snapshot.gpsAltitudeMeters,
+           let vAcc = snapshot.gpsVerticalAccuracyMeters,
+           vAcc >= 0 {
+            snapshot.displayAltitudeMeters = gpsAlt
+            snapshot.source = .gpsOnly
+            snapshot.verticalAccuracyMeters = vAcc
             return
         }
 

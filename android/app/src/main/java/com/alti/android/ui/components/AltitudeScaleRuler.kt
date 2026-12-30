@@ -44,7 +44,7 @@ fun AltitudeScaleRuler(
     Canvas(
         modifier = modifier
             .fillMaxWidth()
-            .height(52.dp)
+            .height(42.dp)
     ) {
         val centerX = size.width / 2f
         val midY = size.height * 0.58f

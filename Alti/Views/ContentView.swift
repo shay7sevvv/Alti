@@ -191,7 +191,7 @@ struct ContentView: View {
                 unit: viewModel.unit
             )
 
-            // 动态融合玻璃微条：相对变化 & 离地高度 (AGL)
+            // 动态融合玻璃微条：相对变化 & 离地高度 (AGL) & 室内兜底提示
             AdaptiveGlassContainer(spacing: 10) {
                 HStack(spacing: 10) {
                     if let rel = viewModel.relativeChangeSinceAnchorMeters {
@@ -222,6 +222,12 @@ struct ContentView: View {
                         .padding(.vertical, 6)
                         .adaptiveGlassCapsule(interactive: false, tint: Color(red: 0.40, green: 0.78, blue: 1.0))
                         .adaptiveGlassID("agl-chip", in: glassNamespace)
+                    }
+
+                    if viewModel.snapshot.isIndoorTerrainFallback {
+                        Text("室内 GPS 信号弱，已锁定稳定地形高程")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(Color(white: 0.58))
                     }
                 }
             }
@@ -271,21 +277,23 @@ struct ContentView: View {
                 .accessibilityLabel("刷新地形高程")
             }
 
-            MetricTile(
-                title: "大气压强",
-                value: pressureText,
-                subtitle: String(format: "QNH %.1f hPa", viewModel.effectiveSeaLevelPressureHPa),
-                systemImage: "gauge.with.needle",
-                accentColor: Color(red: 1.0, green: 0.62, blue: 0.04)
-            )
+            if viewModel.barometerAvailability.relativeAvailable || viewModel.snapshot.pressureHPa != nil {
+                MetricTile(
+                    title: "大气压强",
+                    value: pressureText,
+                    subtitle: String(format: "QNH %.1f hPa", viewModel.effectiveSeaLevelPressureHPa),
+                    systemImage: "gauge.with.needle",
+                    accentColor: Color(red: 1.0, green: 0.62, blue: 0.04)
+                )
 
-            MetricTile(
-                title: "气压计状态",
-                value: barometerStatusValue,
-                subtitle: barometerStatusSubtitle,
-                systemImage: "waveform.path.ecg",
-                accentColor: compassRed
-            )
+                MetricTile(
+                    title: "气压计状态",
+                    value: barometerStatusValue,
+                    subtitle: barometerStatusSubtitle,
+                    systemImage: "waveform.path.ecg",
+                    accentColor: compassRed
+                )
+            }
         }
     }
 

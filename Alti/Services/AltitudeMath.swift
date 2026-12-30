@@ -48,6 +48,27 @@ enum AltitudeMath {
         return previous + clampedAlpha * (incoming - previous)
     }
 
+    /// 按 GPS 垂直精度动态衰减滤波权重，精度越差阻尼越强
+    static func adaptiveGpsAlpha(verticalAccuracyMeters: Double?) -> Double {
+        guard let acc = verticalAccuracyMeters, acc >= 0 else { return 0.12 }
+        switch acc {
+        case ...8.0: return 0.40
+        case ...20.0: return 0.22
+        case ...35.0: return 0.12
+        default: return 0.06
+        }
+    }
+
+    /// 防抖死区：微小波动不触发主显示数值跳动
+    static func stabilizeWithDeadband(
+        previous: Double?,
+        incoming: Double,
+        deadbandMeters: Double = 0.6
+    ) -> Double {
+        guard let previous else { return incoming }
+        return abs(incoming - previous) < deadbandMeters ? previous : incoming
+    }
+
     /// 计算两点间球面距离（米，Haversine 公式）
     static func distanceMeters(
         lat1: Double, lon1: Double,

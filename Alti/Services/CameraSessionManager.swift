@@ -13,7 +13,7 @@ struct CapturedWatermarkAsset: Identifiable, Equatable {
 }
 
 /// 相机闪光灯循环模式
-enum CameraFlashOption: CaseIterable {
+enum CameraFlashOption: CaseIterable, Sendable {
     case auto
     case on
     case off
@@ -51,10 +51,227 @@ enum CameraFlashOption: CaseIterable {
     }
 }
 
-/// 基于 AVFoundation 的前后置水印相机控制器：
-/// - 仅在相机页面显示期间运行 AVCaptureSession，关闭页面即刻停止释放硬件（零后台耗电）；
-/// - 支持前后置无缝切换、后置闪光灯、点按对焦与曝光；
-/// - 拍摄后在后台渲染水印并写入系统「照片」（仅需 addOnly 写入权限）。
+private struct CameraHardwareCaps: Sendable {
+    let position: AVCaptureDevice.Position
+    let minDisplayZoom: Double
+    let maxDisplayZoom: Double
+    let currentDisplayZoom: Double
+    let exposureSupported: Bool
+    let minExposureBias: Float
+    let maxExposureBias: Float
+}
+
+/// 专职在串行 sessionQueue 上管理 AVCaptureSession 的线程安全控制器（完全兼容 Swift 5.9 / Swift 6 严格并发）
+private final class CaptureSessionController: @unchecked Sendable {
+    let session = AVCaptureSession()
+    private let queue = DispatchQueue(label: "com.alti.camera.session")
+    private let photoOutput = AVCapturePhotoOutput()
+    private var currentInput: AVCaptureDeviceInput?
+    private var isConfigured = false
+    private var wideReferenceFactor: CGFloat = 1.0
+
+    static func bestCameraDevice(for position: AVCaptureDevice.Position) -> AVCaptureDevice? {
+        if position == .back {
+            let preferredTypes: [AVCaptureDevice.DeviceType] = [
+                .builtInTripleCamera,
+                .builtInDualWideCamera,
+                .builtInDualCamera,
+                .builtInWideAngleCamera
+            ]
+            for type in preferredTypes {
+                if let dev = AVCaptureDevice.default(type, for: .video, position: .back) {
+                    return dev
+                }
+            }
+        }
+        return AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: position)
+    }
+
+    private static func wideZoomReference(for device: AVCaptureDevice) -> CGFloat {
+        if device.deviceType == .builtInTripleCamera || device.deviceType == .builtInDualWideCamera,
+           let firstSwitch = device.virtualDeviceSwitchOverVideoZoomFactors.first?.doubleValue,
+           firstSwitch >= 1.5 {
+            return CGFloat(firstSwitch)
+        }
+        return 1.0
+    }
+
+    func startIfNeeded(
+        initialPosition: AVCaptureDevice.Position,
+        onCalibrated: @escaping @Sendable (CameraHardwareCaps) -> Void
+    ) {
+        queue.async {
+            if !self.isConfigured {
+                self.session.beginConfiguration()
+                self.session.sessionPreset = .photo
+
+                if let device = Self.bestCameraDevice(for: initialPosition),
+                   let input = try? AVCaptureDeviceInput(device: device),
+                   self.session.canAddInput(input) {
+                    self.session.addInput(input)
+                    self.currentInput = input
+                    let caps = self.calibrate(device: device, position: initialPosition)
+                    onCalibrated(caps)
+                }
+
+                if self.session.canAddOutput(self.photoOutput) {
+                    self.session.addOutput(self.photoOutput)
+                }
+                self.session.commitConfiguration()
+                self.isConfigured = true
+            }
+            if !self.session.isRunning {
+                self.session.startRunning()
+            }
+        }
+    }
+
+    func stop() {
+        queue.async {
+            if self.session.isRunning {
+                self.session.stopRunning()
+            }
+        }
+    }
+
+    func switchPosition(
+        to targetPosition: AVCaptureDevice.Position,
+        onCalibrated: @escaping @Sendable (CameraHardwareCaps) -> Void
+    ) {
+        queue.async {
+            guard let newDevice = Self.bestCameraDevice(for: targetPosition),
+                  let newInput = try? AVCaptureDeviceInput(device: newDevice) else {
+                return
+            }
+            self.session.beginConfiguration()
+            if let existing = self.currentInput {
+                self.session.removeInput(existing)
+            }
+            if self.session.canAddInput(newInput) {
+                self.session.addInput(newInput)
+                self.currentInput = newInput
+                let caps = self.calibrate(device: newDevice, position: targetPosition)
+                onCalibrated(caps)
+            } else if let existing = self.currentInput, self.session.canAddInput(existing) {
+                self.session.addInput(existing)
+            }
+            self.session.commitConfiguration()
+        }
+    }
+
+    func setDisplayZoom(_ displayZoom: Double) {
+        queue.async {
+            guard let device = self.currentInput?.device else { return }
+            let rawFactor = CGFloat(displayZoom) * self.wideReferenceFactor
+            let safeFactor = min(
+                max(rawFactor, device.minAvailableVideoZoomFactor),
+                device.maxAvailableVideoZoomFactor
+            )
+            do {
+                try device.lockForConfiguration()
+                device.videoZoomFactor = safeFactor
+                device.unlockForConfiguration()
+            } catch {
+                // 忽略锁定异常
+            }
+        }
+    }
+
+    func focus(at normalizedPoint: CGPoint) {
+        queue.async {
+            guard let device = self.currentInput?.device else { return }
+            do {
+                try device.lockForConfiguration()
+                if device.isFocusPointOfInterestSupported {
+                    device.focusPointOfInterest = normalizedPoint
+                    if device.isFocusModeSupported(.autoFocus) {
+                        device.focusMode = .autoFocus
+                    }
+                }
+                if device.isExposurePointOfInterestSupported {
+                    device.exposurePointOfInterest = normalizedPoint
+                    if device.isExposureModeSupported(.autoExpose) {
+                        device.exposureMode = .autoExpose
+                    }
+                }
+                device.setExposureTargetBias(0.0, completionHandler: nil)
+                device.unlockForConfiguration()
+            } catch {
+                // 忽略不支持锁定对焦的设备
+            }
+        }
+    }
+
+    func setExposureBias(_ bias: Float) {
+        queue.async {
+            guard let device = self.currentInput?.device else { return }
+            let clamped = min(max(bias, device.minExposureTargetBias), device.maxExposureTargetBias)
+            do {
+                try device.lockForConfiguration()
+                device.setExposureTargetBias(clamped, completionHandler: nil)
+                device.unlockForConfiguration()
+            } catch {
+                // 忽略锁定异常
+            }
+        }
+    }
+
+    func capturePhoto(
+        desiredFlash: AVCaptureDevice.FlashMode,
+        delegate: AVCapturePhotoCaptureDelegate
+    ) {
+        queue.async {
+            let settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.jpeg])
+            if self.photoOutput.supportedFlashModes.contains(desiredFlash) {
+                settings.flashMode = desiredFlash
+            }
+            if let connection = self.photoOutput.connection(with: .video),
+               connection.isVideoRotationAngleSupported(90) {
+                connection.videoRotationAngle = 90
+            }
+            self.photoOutput.capturePhoto(with: settings, delegate: delegate)
+        }
+    }
+
+    private func calibrate(device: AVCaptureDevice, position: AVCaptureDevice.Position) -> CameraHardwareCaps {
+        let ref = Self.wideZoomReference(for: device)
+        wideReferenceFactor = ref
+
+        let minRaw = device.minAvailableVideoZoomFactor
+        let maxRaw = min(device.maxAvailableVideoZoomFactor, ref * 8.0)
+        let startRaw = min(max(ref, minRaw), maxRaw)
+
+        let minEv = max(device.minExposureTargetBias, -2.0)
+        let maxEv = min(device.maxExposureTargetBias, 2.0)
+        let expSupported = maxEv > minEv + 0.1
+
+        do {
+            try device.lockForConfiguration()
+            device.videoZoomFactor = startRaw
+            if expSupported {
+                device.setExposureTargetBias(0.0, completionHandler: nil)
+            }
+            device.unlockForConfiguration()
+        } catch {
+            // 忽略设备配置锁失败
+        }
+
+        return CameraHardwareCaps(
+            position: position,
+            minDisplayZoom: Double(minRaw / ref),
+            maxDisplayZoom: Double(maxRaw / ref),
+            currentDisplayZoom: Double(startRaw / ref),
+            exposureSupported: expSupported,
+            minExposureBias: minEv,
+            maxExposureBias: maxEv
+        )
+    }
+}
+
+/// 基于 AVFoundation 的前后置水印相机状态管理器：
+/// - 后置优先选取多摄虚拟镜头，按 virtualDeviceSwitchOverVideoZoomFactors 精确校准 1× 基准；
+/// - 支持双指捏合变焦、快捷焦段切换、点按对焦与曝光补偿（EV）；
+/// - 仅在相机页面显示期间运行 AVCaptureSession，退出即刻释放硬件（零后台耗电）。
 @MainActor
 @Observable
 final class CameraSessionManager: NSObject {
@@ -65,7 +282,9 @@ final class CameraSessionManager: NSObject {
         case denied
     }
 
-    let session = AVCaptureSession()
+    private let controller = CaptureSessionController()
+
+    var session: AVCaptureSession { controller.session }
 
     private(set) var authState: AuthorizationState = .undetermined
     private(set) var position: AVCaptureDevice.Position = .back
@@ -74,14 +293,18 @@ final class CameraSessionManager: NSObject {
     private(set) var statusBanner: String?
     private(set) var canSwitchCamera = false
 
+    private(set) var minDisplayZoom: Double = 1.0
+    private(set) var maxDisplayZoom: Double = 1.0
+    private(set) var currentDisplayZoom: Double = 1.0
+
+    private(set) var exposureSupported = false
+    private(set) var minExposureBias: Float = -2.0
+    private(set) var maxExposureBias: Float = 2.0
+    private(set) var currentExposureBias: Float = 0.0
+
     var flashOption: CameraFlashOption = .auto
 
-    private let sessionQueue = DispatchQueue(label: "com.alti.camera.session")
-    private let photoOutput = AVCapturePhotoOutput()
-    private var currentInput: AVCaptureDeviceInput?
-    private var isConfigured = false
-
-    private var pendingCaptureContext: (metadata: WatermarkMetadata, style: WatermarkStyle, isFront: Bool)?
+    private var pendingCaptureContext: (metadata: WatermarkMetadata, style: WatermarkStyle, mirrorPortrait: Bool)?
 
     func checkAndStart() {
         let status = AVCaptureDevice.authorizationStatus(for: .video)
@@ -108,19 +331,16 @@ final class CameraSessionManager: NSObject {
     }
 
     func stopSession() {
-        sessionQueue.async { [session] in
-            if session.isRunning {
-                session.stopRunning()
-            }
-        }
+        controller.stop()
     }
 
     func switchCamera() {
         guard canSwitchCamera, !isCapturing else { return }
         let target: AVCaptureDevice.Position = (position == .back) ? .front : .back
-        sessionQueue.async { [weak self] in
-            guard let self else { return }
-            self.reconfigureInput(for: target)
+        controller.switchPosition(to: target) { [weak self] caps in
+            Task { @MainActor [weak self] in
+                self?.apply(caps: caps)
+            }
         }
     }
 
@@ -128,51 +348,35 @@ final class CameraSessionManager: NSObject {
         flashOption = flashOption.next
     }
 
-    func focus(at normalizedDevicePoint: CGPoint) {
-        sessionQueue.async { [weak self] in
-            guard let device = self?.currentInput?.device else { return }
-            do {
-                try device.lockForConfiguration()
-                if device.isFocusPointOfInterestSupported {
-                    device.focusPointOfInterest = normalizedDevicePoint
-                    if device.isFocusModeSupported(.autoFocus) {
-                        device.focusMode = .autoFocus
-                    }
-                }
-                if device.isExposurePointOfInterestSupported {
-                    device.exposurePointOfInterest = normalizedDevicePoint
-                    if device.isExposureModeSupported(.autoExpose) {
-                        device.exposureMode = .autoExpose
-                    }
-                }
-                device.unlockForConfiguration()
-            } catch {
-                // 忽略不支持锁定对焦的设备
-            }
-        }
+    func setDisplayZoom(_ targetDisplayZoom: Double) {
+        let clamped = min(max(targetDisplayZoom, minDisplayZoom), maxDisplayZoom)
+        currentDisplayZoom = clamped
+        controller.setDisplayZoom(clamped)
     }
 
-    func capturePhoto(metadata: WatermarkMetadata, style: WatermarkStyle) {
+    func focus(at normalizedDevicePoint: CGPoint) {
+        currentExposureBias = 0.0
+        controller.focus(at: normalizedDevicePoint)
+    }
+
+    func setExposureBias(_ bias: Float) {
+        guard exposureSupported else { return }
+        let clamped = min(max(bias, minExposureBias), maxExposureBias)
+        currentExposureBias = clamped
+        controller.setExposureBias(clamped)
+    }
+
+    func capturePhoto(
+        metadata: WatermarkMetadata,
+        style: WatermarkStyle,
+        mirrorFrontPhoto: Bool
+    ) {
         guard authState == .authorized, !isCapturing else { return }
         isCapturing = true
         let isFront = (position == .front)
-        pendingCaptureContext = (metadata, style, isFront)
-
+        pendingCaptureContext = (metadata, style, isFront && mirrorFrontPhoto)
         let desiredFlash = isFront ? AVCaptureDevice.FlashMode.off : flashOption.avMode
-
-        sessionQueue.async { [weak self] in
-            guard let self else { return }
-            let settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.jpeg])
-            if self.photoOutput.supportedFlashModes.contains(desiredFlash) {
-                settings.flashMode = desiredFlash
-            }
-            if let connection = self.photoOutput.connection(with: .video) {
-                if connection.isVideoRotationAngleSupported(90) {
-                    connection.videoRotationAngle = 90
-                }
-            }
-            self.photoOutput.capturePhoto(with: settings, delegate: self)
-        }
+        controller.capturePhoto(desiredFlash: desiredFlash, delegate: self)
     }
 
     func showBanner(_ message: String) {
@@ -185,57 +389,28 @@ final class CameraSessionManager: NSObject {
         }
     }
 
-    // MARK: - Private Session Configuration
-
     private func startSessionIfNeeded() {
-        let hasBack = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) != nil
-        let hasFront = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front) != nil
+        let hasBack = CaptureSessionController.bestCameraDevice(for: .back) != nil
+        let hasFront = CaptureSessionController.bestCameraDevice(for: .front) != nil
         canSwitchCamera = hasBack && hasFront
         let initialPosition: AVCaptureDevice.Position = hasBack ? .back : .front
 
-        sessionQueue.async { [weak self] in
-            guard let self else { return }
-            if !self.isConfigured {
-                self.session.beginConfiguration()
-                self.session.sessionPreset = .photo
-
-                if let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: initialPosition),
-                   let input = try? AVCaptureDeviceInput(device: device),
-                   self.session.canAddInput(input) {
-                    self.session.addInput(input)
-                    self.currentInput = input
-                    Task { @MainActor in self.position = initialPosition }
-                }
-
-                if self.session.canAddOutput(self.photoOutput) {
-                    self.session.addOutput(self.photoOutput)
-                }
-                self.session.commitConfiguration()
-                self.isConfigured = true
-            }
-            if !self.session.isRunning {
-                self.session.startRunning()
+        controller.startIfNeeded(initialPosition: initialPosition) { [weak self] caps in
+            Task { @MainActor [weak self] in
+                self?.apply(caps: caps)
             }
         }
     }
 
-    private func reconfigureInput(for targetPosition: AVCaptureDevice.Position) {
-        guard let newDevice = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: targetPosition),
-              let newInput = try? AVCaptureDeviceInput(device: newDevice) else {
-            return
-        }
-        session.beginConfiguration()
-        if let existing = currentInput {
-            session.removeInput(existing)
-        }
-        if session.canAddInput(newInput) {
-            session.addInput(newInput)
-            currentInput = newInput
-            Task { @MainActor in self.position = targetPosition }
-        } else if let existing = currentInput, session.canAddInput(existing) {
-            session.addInput(existing)
-        }
-        session.commitConfiguration()
+    private func apply(caps: CameraHardwareCaps) {
+        position = caps.position
+        minDisplayZoom = caps.minDisplayZoom
+        maxDisplayZoom = caps.maxDisplayZoom
+        currentDisplayZoom = caps.currentDisplayZoom
+        exposureSupported = caps.exposureSupported
+        minExposureBias = caps.minExposureBias
+        maxExposureBias = caps.maxExposureBias
+        currentExposureBias = 0.0
     }
 
     private func saveJPEGToPhotoLibrary(_ jpegData: Data) async -> Bool {
@@ -282,7 +457,7 @@ extension CameraSessionManager: AVCapturePhotoCaptureDelegate {
                     sourceImage: rawImage,
                     metadata: ctx.metadata,
                     style: ctx.style,
-                    mirrorPortraitBeforeWatermark: ctx.isFront
+                    mirrorPortraitBeforeWatermark: ctx.mirrorPortrait
                 )
             }.value
 

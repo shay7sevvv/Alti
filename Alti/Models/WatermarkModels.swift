@@ -17,8 +17,101 @@ enum WatermarkStyle: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// 动态焦段快捷倍率计算（与 Android CameraZoomPolicy 完全对等）
+enum CameraZoomPolicy {
+    static func presets(minZoom: Double, maxZoom: Double) -> [Double] {
+        guard maxZoom > minZoom + 0.05 else { return [] }
+        var result: [Double] = []
+        if minZoom <= 0.65 {
+            let wideStep = minZoom <= 0.55 ? 0.5 : 0.6
+            result.append(max(wideStep, minZoom))
+        }
+        if 1.0 >= (minZoom - 0.02) && 1.0 <= (maxZoom + 0.02) {
+            result.append(min(max(1.0, minZoom), maxZoom))
+        }
+        if maxZoom >= 1.95 {
+            result.append(min(2.0, maxZoom))
+        }
+        if result.count < 3 && maxZoom >= 2.95 {
+            result.append(min(3.0, maxZoom))
+        }
+        if result.count < 2 && maxZoom >= 1.45 {
+            result.append(min((maxZoom * 10.0).rounded() / 10.0, 2.0))
+        }
+
+        var deduped: [Double] = []
+        var seenTenths: Set<Int> = []
+        for value in result {
+            let tenths = Int((value * 10.0).rounded())
+            if seenTenths.insert(tenths).inserted {
+                deduped.append(value)
+            }
+        }
+        return Array(deduped.prefix(3))
+    }
+
+    static func formatZoomLabel(_ zoom: Double) -> String {
+        let tenths = Int((zoom * 10.0).rounded())
+        if tenths % 10 == 0 {
+            return "\(tenths / 10)×"
+        }
+        return String(format: "%.1f×", Double(tenths) / 10.0)
+    }
+
+    static func isPresetActive(currentZoom: Double, preset: Double) -> Bool {
+        abs(currentZoom - preset) <= 0.08
+    }
+}
+
+/// 持久化水印相机偏好配置
+struct CameraWatermarkPreferences: Equatable, Sendable {
+    var style: WatermarkStyle = .minimalOverlay
+    var showPlaceName: Bool = true
+    var showTimestamp: Bool = true
+    var showHeading: Bool = true
+    var customNote: String = ""
+    var mirrorFrontPhoto: Bool = true
+
+    private enum Keys {
+        static let style = "alti.camera.style"
+        static let showPlaceName = "alti.camera.showPlaceName"
+        static let showTimestamp = "alti.camera.showTimestamp"
+        static let showHeading = "alti.camera.showHeading"
+        static let customNote = "alti.camera.customNote"
+        static let mirrorFrontPhoto = "alti.camera.mirrorFrontPhoto"
+    }
+
+    static func load(from defaults: UserDefaults = .standard) -> CameraWatermarkPreferences {
+        let style = defaults.string(forKey: Keys.style).flatMap(WatermarkStyle.init(rawValue:)) ?? .minimalOverlay
+        let showPlace = defaults.object(forKey: Keys.showPlaceName) as? Bool ?? true
+        let showTime = defaults.object(forKey: Keys.showTimestamp) as? Bool ?? true
+        let showHeading = defaults.object(forKey: Keys.showHeading) as? Bool ?? true
+        let note = defaults.string(forKey: Keys.customNote) ?? ""
+        let mirror = defaults.object(forKey: Keys.mirrorFrontPhoto) as? Bool ?? true
+        return CameraWatermarkPreferences(
+            style: style,
+            showPlaceName: showPlace,
+            showTimestamp: showTime,
+            showHeading: showHeading,
+            customNote: String(note.prefix(WatermarkMetadata.maxNoteLength)),
+            mirrorFrontPhoto: mirror
+        )
+    }
+
+    func save(to defaults: UserDefaults = .standard) {
+        defaults.set(style.rawValue, forKey: Keys.style)
+        defaults.set(showPlaceName, forKey: Keys.showPlaceName)
+        defaults.set(showTimestamp, forKey: Keys.showTimestamp)
+        defaults.set(showHeading, forKey: Keys.showHeading)
+        defaults.set(String(customNote.prefix(WatermarkMetadata.maxNoteLength)), forKey: Keys.customNote)
+        defaults.set(mirrorFrontPhoto, forKey: Keys.mirrorFrontPhoto)
+    }
+}
+
 /// 快门按下瞬间的不可变海拔 & GPS 水印快照
 struct WatermarkMetadata: Equatable, Sendable {
+    static let maxNoteLength = 20
+
     let altitudeMeters: Double?
     let unit: AltitudeUnit
     let source: AltitudeSource
@@ -30,6 +123,9 @@ struct WatermarkMetadata: Equatable, Sendable {
     let capturedAt: Date
     let showTimestamp: Bool
     let showHeading: Bool
+    let placeName: String?
+    let showPlaceName: Bool
+    let customNote: String
 
     init(
         snapshot: AltitudeSnapshot,
@@ -37,6 +133,9 @@ struct WatermarkMetadata: Equatable, Sendable {
         coordinateFormat: CoordinateFormat,
         showTimestamp: Bool = true,
         showHeading: Bool = true,
+        placeName: String? = nil,
+        showPlaceName: Bool = true,
+        customNote: String = "",
         capturedAt: Date = Date()
     ) {
         self.altitudeMeters = snapshot.displayAltitudeMeters
@@ -50,6 +149,9 @@ struct WatermarkMetadata: Equatable, Sendable {
         self.capturedAt = capturedAt
         self.showTimestamp = showTimestamp
         self.showHeading = showHeading
+        self.placeName = placeName
+        self.showPlaceName = showPlaceName
+        self.customNote = customNote
     }
 
     init(
@@ -63,7 +165,10 @@ struct WatermarkMetadata: Equatable, Sendable {
         headingDegrees: Double?,
         capturedAt: Date = Date(),
         showTimestamp: Bool = true,
-        showHeading: Bool = true
+        showHeading: Bool = true,
+        placeName: String? = nil,
+        showPlaceName: Bool = true,
+        customNote: String = ""
     ) {
         self.altitudeMeters = altitudeMeters
         self.unit = unit
@@ -76,6 +181,9 @@ struct WatermarkMetadata: Equatable, Sendable {
         self.capturedAt = capturedAt
         self.showTimestamp = showTimestamp
         self.showHeading = showHeading
+        self.placeName = placeName
+        self.showPlaceName = showPlaceName
+        self.customNote = customNote
     }
 
     var altitudeNumberText: String {
@@ -98,6 +206,38 @@ struct WatermarkMetadata: Equatable, Sendable {
         case .acquiring:
             return "实时海拔"
         }
+    }
+
+    var displayPlaceName: String? {
+        guard showPlaceName,
+              let trimmed = placeName?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !trimmed.isEmpty else {
+            return nil
+        }
+        return trimmed
+    }
+
+    var displayNote: String? {
+        let trimmed = customNote.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        return String(trimmed.prefix(Self.maxNoteLength))
+    }
+
+    var topBadgeLine: String {
+        if let note = displayNote {
+            return "\(note)  ·  \(sourceLabel)"
+        }
+        return sourceLabel
+    }
+
+    var galleryLeftSubtitle: String {
+        if let note = displayNote {
+            return note
+        }
+        if let acc = compactAccuracyText, altitudeMeters != nil {
+            return "\(sourceLabel) · \(acc)"
+        }
+        return sourceLabel
     }
 
     var compactAccuracyText: String? {
@@ -134,7 +274,7 @@ struct WatermarkMetadata: Equatable, Sendable {
 
     var galleryRightMetaLine: String {
         let parts = [timestampText, headingText].compactMap { $0 }
-        return parts.isEmpty ? "Alti 海拔" : parts.joined(separator: "  ·  ")
+        return parts.isEmpty ? "Alti 海拔" : parts.joined(separator: " · ")
     }
 
     /// EXIF GPS 参考值（0 = 海平面以上，1 = 海平面以下）

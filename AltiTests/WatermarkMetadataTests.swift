@@ -15,7 +15,10 @@ final class WatermarkMetadataTests: XCTestCase {
             headingDegrees: 142.0,
             capturedAt: Date(timeIntervalSince1970: 1_767_076_800),
             showTimestamp: true,
-            showHeading: true
+            showHeading: true,
+            placeName: "上海市 · 浦东新区",
+            showPlaceName: true,
+            customNote: "外滩江边"
         )
 
         XCTAssertEqual(meta.altitudeNumberText, "1,248")
@@ -23,6 +26,9 @@ final class WatermarkMetadataTests: XCTestCase {
         XCTAssertEqual(meta.sourceLabel, "地形海拔")
         XCTAssertEqual(meta.compactAccuracyText, "±5.0m")
         XCTAssertEqual(meta.headingText, "142° 东南")
+        XCTAssertEqual(meta.displayPlaceName, "上海市 · 浦东新区")
+        XCTAssertEqual(meta.displayNote, "外滩江边")
+        XCTAssertEqual(meta.galleryLeftSubtitle, "外滩江边")
         XCTAssertEqual(meta.exifLatitudeRef, "N")
         XCTAssertEqual(meta.exifLongitudeRef, "E")
         XCTAssertEqual(meta.exifAltitudeRef, 0)
@@ -40,7 +46,10 @@ final class WatermarkMetadataTests: XCTestCase {
             headingDegrees: 90.0,
             capturedAt: Date(timeIntervalSince1970: 1_767_076_800),
             showTimestamp: false,
-            showHeading: false
+            showHeading: false,
+            placeName: "悉尼",
+            showPlaceName: false,
+            customNote: "   "
         )
 
         XCTAssertEqual(meta.sourceLabel, "卫星海拔")
@@ -49,8 +58,28 @@ final class WatermarkMetadataTests: XCTestCase {
         XCTAssertEqual(meta.exifAltitudeRef, 1)
         XCTAssertNil(meta.timestampText)
         XCTAssertNil(meta.headingText)
+        XCTAssertNil(meta.displayPlaceName)
+        XCTAssertNil(meta.displayNote)
         XCTAssertEqual(meta.metaLine, "卫星海拔")
         XCTAssertEqual(meta.galleryRightMetaLine, "Alti 海拔")
+    }
+
+    func testPlaceNameFormatterAndZoomPolicy() {
+        XCTAssertEqual(
+            PlaceNameFormatter.formatChinese(state: "上海市", city: "上海市", district: "浦东新区"),
+            "上海市 · 浦东新区"
+        )
+        XCTAssertEqual(
+            PlaceNameFormatter.formatChinese(state: "浙江省", city: "杭州市", district: "西湖区"),
+            "杭州市 · 西湖区"
+        )
+
+        XCTAssertEqual(CameraZoomPolicy.presets(minZoom: 0.5, maxZoom: 10.0), [0.5, 1.0, 2.0])
+        XCTAssertEqual(CameraZoomPolicy.presets(minZoom: 1.0, maxZoom: 8.0), [1.0, 2.0, 3.0])
+        XCTAssertTrue(CameraZoomPolicy.presets(minZoom: 1.0, maxZoom: 1.0).isEmpty)
+        XCTAssertEqual(CameraZoomPolicy.formatZoomLabel(0.5), "0.5×")
+        XCTAssertEqual(CameraZoomPolicy.formatZoomLabel(1.0), "1×")
+        XCTAssertEqual(CameraZoomPolicy.formatZoomLabel(1.42), "1.4×")
     }
 
     func testMissingSensorValuesFallbackSafely() {

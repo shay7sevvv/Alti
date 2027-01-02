@@ -19,7 +19,7 @@ import kotlin.math.roundToInt
  * 高分辨率水印图像渲染引擎：
  * - 先规范化相机方向与前置自拍镜像，再叠加正向高清晰度文字水印（确保文字永不镜像倒写）；
  * - 按照片短边自适应等比缩放字号与边距，兼容 1080p / 4K / 竖屏 / 横屏照片；
- * - 支持「极简悬浮」「画廊底栏」「户外胶囊」三种风格。
+ * - 支持「极简悬浮」「画廊底栏」「户外胶囊」三种风格，完整呈现中文地名与自定义备注并内置防碰撞缩字保护。
  */
 object WatermarkBitmapRenderer {
 
@@ -105,88 +105,101 @@ object WatermarkBitmapRenderer {
         val s = min(w, h) / 1080f
         val pad = 44f * s
 
-        // 1. 底部柔和暗角保护层（提升强光画面上白字可读性，不破坏中上部构图）
-        val scrimHeight = max(250f * s, h * 0.24f)
+        val placeText = WatermarkFormatter.displayPlaceName(payload)
+        val scrimHeight = max(if (placeText != null) 295f * s else 255f * s, h * 0.27f)
         val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = LinearGradient(
                 0f, h - scrimHeight, 0f, h,
-                intArrayOf(Color.TRANSPARENT, 0x38000000, 0xA8000000.toInt()),
+                intArrayOf(Color.TRANSPARENT, 0x3A000000, 0xB0000000.toInt()),
                 floatArrayOf(0f, 0.45f, 1f),
                 Shader.TileMode.CLAMP
             )
         }
         canvas.drawRect(0f, h - scrimHeight, w, h, scrimPaint)
 
-        // 文字排版参数
         val sansMedium = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         val sansBold = Typeface.create("sans-serif", Typeface.BOLD)
         val monoRegular = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
 
         val metaPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xCCFFFFFF.toInt()
-            textSize = 25f * s
+            textSize = 24f * s
             typeface = sansMedium
             setShadowLayer(4f * s, 0f, 1.5f * s, 0x70000000)
         }
         val coordPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xEBFFFFFF.toInt()
-            textSize = 27f * s
+            textSize = 26f * s
             typeface = monoRegular
             setShadowLayer(4f * s, 0f, 1.5f * s, 0x70000000)
         }
+        val placePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xF5FFFFFF.toInt()
+            textSize = 28f * s
+            typeface = sansMedium
+            setShadowLayer(5f * s, 0f, 1.5f * s, 0x70000000)
+        }
         val heroPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
-            textSize = 86f * s
+            textSize = 84f * s
             typeface = sansBold
             letterSpacing = -0.03f
             setShadowLayer(8f * s, 0f, 2f * s, 0x66000000)
         }
         val unitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xD8FFFFFF.toInt()
-            textSize = 36f * s
+            textSize = 35f * s
             typeface = sansMedium
             setShadowLayer(6f * s, 0f, 2f * s, 0x66000000)
         }
         val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xE6FFFFFF.toInt()
-            textSize = 24f * s
+            color = 0xEEFFFFFF.toInt()
+            textSize = 25f * s
             typeface = sansMedium
+            setShadowLayer(4f * s, 0f, 1.5f * s, 0x70000000)
         }
 
-        // 从下往上排布左下角三层信息，确保边距严丝合缝
-        val metaText = WatermarkFormatter.metaLine(payload)
-        val coordText = WatermarkFormatter.coordinateText(payload)
+        val maxLeftW = w - pad * 2f - 170f * s
+        val metaText = ellipsizeToWidth(WatermarkFormatter.metaLine(payload), metaPaint, maxLeftW)
+        val coordText = ellipsizeToWidth(WatermarkFormatter.coordinateText(payload), coordPaint, maxLeftW)
         val heroNumber = WatermarkFormatter.altitudeNumber(payload)
         val unitText = WatermarkFormatter.altitudeUnitSymbol(payload)
-        val sourceText = WatermarkFormatter.sourceLabel(payload.source)
+        val topBadge = ellipsizeToWidth(WatermarkFormatter.topBadgeLine(payload), badgePaint, w - pad * 2f - 30f * s)
 
-        val metaBaseline = h - pad
-        canvas.drawText(metaText, pad, metaBaseline, metaPaint)
+        // 从下往上排布左下角层级，确保边距与层级间距严丝合缝
+        var cursorBaseline = h - pad
+        canvas.drawText(metaText, pad, cursorBaseline, metaPaint)
 
-        val coordBaseline = metaBaseline - 38f * s
-        canvas.drawText(coordText, pad, coordBaseline, coordPaint)
+        cursorBaseline -= 36f * s
+        canvas.drawText(coordText, pad, cursorBaseline, coordPaint)
 
-        val heroBaseline = coordBaseline - 46f * s
+        if (placeText != null) {
+            cursorBaseline -= 38f * s
+            val fittedPlace = ellipsizeToWidth(placeText, placePaint, maxLeftW)
+            canvas.drawText(fittedPlace, pad, cursorBaseline, placePaint)
+        }
+
+        val heroBaseline = cursorBaseline - 44f * s
         canvas.drawText(heroNumber, pad, heroBaseline, heroPaint)
         if (unitText.isNotEmpty()) {
             val numW = heroPaint.measureText(heroNumber)
             canvas.drawText(unitText, pad + numW + 10f * s, heroBaseline, unitPaint)
         }
 
-        // 顶部朱红圆点 + 来源标签
-        val pillCenterY = heroBaseline - 88f * s
+        // 顶部朱红圆点 + 备注/来源标签
+        val pillCenterY = heroBaseline - 86f * s
         val dotRadius = 7.5f * s
         val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = COLOR_ACCENT_RED }
         canvas.drawCircle(pad + dotRadius, pillCenterY, dotRadius, dotPaint)
         val fm = badgePaint.fontMetrics
         val badgeBaseline = pillCenterY - (fm.ascent + fm.descent) / 2f
-        canvas.drawText(sourceText, pad + dotRadius * 2f + 10f * s, badgeBaseline, badgePaint)
+        canvas.drawText(topBadge, pad + dotRadius * 2f + 10f * s, badgeBaseline, badgePaint)
 
         // 右下角低调 Alti 山峰徽标
         drawBrandMark(
             canvas = canvas,
             rightX = w - pad,
-            baselineY = metaBaseline,
+            baselineY = h - pad,
             scale = s,
             isDarkContent = false
         )
@@ -195,14 +208,15 @@ object WatermarkBitmapRenderer {
     }
 
     // -------------------------------------------------------------------------
-    // Style 2: 画廊底栏 (Gallery Frame — 不遮挡原图一像素)
+    // Style 2: 画廊底栏 (Gallery Frame — 不遮挡原图一像素 + 左右防重叠自适应)
     // -------------------------------------------------------------------------
 
     private fun renderGalleryFrame(source: Bitmap, payload: WatermarkPayload): Bitmap {
         val w = source.width
         val h = source.height
         val s = min(w, h) / 1080f
-        val barH = (184f * s).roundToInt().coerceAtLeast(120)
+        val placeText = WatermarkFormatter.displayPlaceName(payload)
+        val barH = ((if (placeText != null) 204f else 184f) * s).roundToInt().coerceAtLeast(132)
 
         val out = Bitmap.createBitmap(w, h + barH, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
@@ -221,15 +235,15 @@ object WatermarkBitmapRenderer {
         }
         canvas.drawLine(0f, barTop, w.toFloat(), barTop, dividerPaint)
 
-        val padX = 42f * s
+        val padX = 40f * s
         val centerY = barTop + barH / 2f
 
         val sansBold = Typeface.create("sans-serif", Typeface.BOLD)
         val sansMedium = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         val monoMedium = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
 
-        // 左侧：Alti 几何山峰微标 + 主海拔大字 + 来源与精度
-        val iconSize = 52f * s
+        // 左侧：Alti 几何山峰微标 + 主海拔大字 + 自定义备注或来源/精度
+        val iconSize = 50f * s
         drawAltiPeakEmblem(
             canvas = canvas,
             left = padX,
@@ -238,19 +252,19 @@ object WatermarkBitmapRenderer {
             isDarkContent = true
         )
 
-        val leftTextX = padX + iconSize + 22f * s
+        val leftTextX = padX + iconSize + 20f * s
         val heroNumber = WatermarkFormatter.altitudeNumber(payload)
         val unitText = WatermarkFormatter.altitudeUnitSymbol(payload)
 
         val heroPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xFF141820.toInt()
-            textSize = 56f * s
+            textSize = 54f * s
             typeface = sansBold
             letterSpacing = -0.02f
         }
         val unitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xFF5A6374.toInt()
-            textSize = 27f * s
+            textSize = 26f * s
             typeface = sansMedium
         }
         val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -259,46 +273,75 @@ object WatermarkBitmapRenderer {
             typeface = sansMedium
         }
 
-        val heroBaseline = centerY + 4f * s
-        canvas.drawText(heroNumber, leftTextX, heroBaseline, heroPaint)
-        if (unitText.isNotEmpty()) {
-            canvas.drawText(unitText, leftTextX + heroPaint.measureText(heroNumber) + 8f * s, heroBaseline, unitPaint)
+        val maxLeftTextW = (w.toFloat() - padX * 2f) * 0.44f
+        val heroCombinedW = heroPaint.measureText(heroNumber) +
+            if (unitText.isNotEmpty()) unitPaint.measureText(unitText) + 8f * s else 0f
+        if (heroCombinedW > maxLeftTextW && heroCombinedW > 0f) {
+            val ratio = (maxLeftTextW / heroCombinedW).coerceIn(0.72f, 1f)
+            heroPaint.textSize *= ratio
+            unitPaint.textSize *= ratio
         }
 
-        val acc = WatermarkFormatter.compactAccuracy(payload)
-        val leftSub = buildString {
-            append(WatermarkFormatter.sourceLabel(payload.source))
-            if (acc != null && payload.altitudeMeters != null) {
-                append("  ·  ")
-                append(acc)
-            }
+        val leftSubRaw = WatermarkFormatter.galleryLeftSubtitle(payload)
+        val leftSub = ellipsizeToWidth(leftSubRaw, subPaint, maxLeftTextW)
+
+        val heroBaseline = centerY + 3f * s
+        canvas.drawText(heroNumber, leftTextX, heroBaseline, heroPaint)
+        val actualHeroW = heroPaint.measureText(heroNumber)
+        val actualLeftRightEdge = leftTextX + max(
+            actualHeroW + if (unitText.isNotEmpty()) unitPaint.measureText(unitText) + 8f * s else 0f,
+            subPaint.measureText(leftSub)
+        )
+        if (unitText.isNotEmpty()) {
+            canvas.drawText(unitText, leftTextX + actualHeroW + 8f * s, heroBaseline, unitPaint)
         }
         canvas.drawText(leftSub, leftTextX, centerY + 38f * s, subPaint)
 
-        // 右侧：右对齐 GPS 经纬度 + 时间与航向
+        // 右侧：防重叠安全宽度自适应缩放（确保与左侧海拔至少留 28*s 呼吸间距）
+        val rightX = w.toFloat() - padX
+        val maxRightW = (rightX - actualLeftRightEdge - 28f * s).coerceAtLeast(120f * s)
+
+        val placePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFF141820.toInt()
+            textSize = 25f * s
+            typeface = sansBold
+            textAlign = Paint.Align.RIGHT
+        }
         val coordPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF1E2430.toInt()
-            textSize = 24f * s
+            color = if (placeText != null) 0xFF3E4656.toInt() else 0xFF1E2430.toInt()
+            textSize = if (placeText != null) 21f * s else 23f * s
             typeface = monoMedium
             textAlign = Paint.Align.RIGHT
         }
         val rightSubPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xFF6B7384.toInt()
-            textSize = 22f * s
+            textSize = 20.5f * s
             typeface = sansMedium
             textAlign = Paint.Align.RIGHT
         }
 
-        val rightX = w.toFloat() - padX
         val coordText = WatermarkFormatter.coordinateText(payload)
-        val rightMetaParts = listOfNotNull(
-            WatermarkFormatter.timestampText(payload),
-            WatermarkFormatter.headingText(payload)
-        )
-        val rightMeta = if (rightMetaParts.isEmpty()) "Alti 海拔" else rightMetaParts.joinToString("  ·  ")
+        val rightMeta = WatermarkFormatter.galleryRightMetaLine(payload)
 
-        canvas.drawText(coordText, rightX, centerY - 6f * s, coordPaint)
-        canvas.drawText(rightMeta, rightX, centerY + 32f * s, rightSubPaint)
+        // 若单行超宽，先等比微缩字号（最低 0.78 倍），再安全省略
+        fitPaintToMaxWidth(coordPaint, coordText, maxRightW, minScale = 0.78f)
+        fitPaintToMaxWidth(rightSubPaint, rightMeta, maxRightW, minScale = 0.80f)
+        if (placeText != null) {
+            fitPaintToMaxWidth(placePaint, placeText, maxRightW, minScale = 0.80f)
+        }
+
+        val fittedCoord = ellipsizeToWidth(coordText, coordPaint, maxRightW)
+        val fittedMeta = ellipsizeToWidth(rightMeta, rightSubPaint, maxRightW)
+
+        if (placeText != null) {
+            val fittedPlace = ellipsizeToWidth(placeText, placePaint, maxRightW)
+            canvas.drawText(fittedPlace, rightX, centerY - 26f * s, placePaint)
+            canvas.drawText(fittedCoord, rightX, centerY + 10f * s, coordPaint)
+            canvas.drawText(fittedMeta, rightX, centerY + 42f * s, rightSubPaint)
+        } else {
+            canvas.drawText(fittedCoord, rightX, centerY - 6f * s, coordPaint)
+            canvas.drawText(fittedMeta, rightX, centerY + 32f * s, rightSubPaint)
+        }
 
         return out
     }
@@ -320,55 +363,70 @@ object WatermarkBitmapRenderer {
         val monoRegular = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
 
         val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFD0D8E8.toInt()
+            color = 0xFFD6DEEE.toInt()
             textSize = 22f * s
             typeface = sansMedium
         }
         val heroPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
-            textSize = 70f * s
+            textSize = 68f * s
             typeface = sansBold
             letterSpacing = -0.02f
         }
         val unitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xFFA4AEC2.toInt()
-            textSize = 30f * s
+            textSize = 29f * s
+            typeface = sansMedium
+        }
+        val placePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = 24f * s
             typeface = sansMedium
         }
         val coordPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xF0FFFFFF.toInt()
-            textSize = 23f * s
+            color = 0xE6FFFFFF.toInt()
+            textSize = 22f * s
             typeface = monoRegular
         }
         val metaPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xFFAAB4C8.toInt()
-            textSize = 21f * s
+            textSize = 20.5f * s
             typeface = sansMedium
         }
 
-        val sourceText = WatermarkFormatter.sourceLabel(payload.source)
+        val placeText = WatermarkFormatter.displayPlaceName(payload)
+        val topBadge = WatermarkFormatter.topBadgeLine(payload)
         val heroNumber = WatermarkFormatter.altitudeNumber(payload)
         val unitText = WatermarkFormatter.altitudeUnitSymbol(payload)
         val coordText = WatermarkFormatter.coordinateText(payload)
         val metaText = WatermarkFormatter.metaLine(payload)
 
+        val innerPadX = 30f * s
+        val innerPadY = 24f * s
+        val maxCardW = w - margin * 2f
+        val maxInnerW = maxCardW - innerPadX * 2f
+
+        val fittedTopBadge = ellipsizeToWidth(topBadge, badgePaint, maxInnerW - 100f * s)
+        val fittedPlace = placeText?.let { ellipsizeToWidth(it, placePaint, maxInnerW) }
+        val fittedCoord = ellipsizeToWidth(coordText, coordPaint, maxInnerW)
+        val fittedMeta = ellipsizeToWidth(metaText, metaPaint, maxInnerW)
+
         val heroWidth = heroPaint.measureText(heroNumber) +
             if (unitText.isNotEmpty()) unitPaint.measureText(unitText) + 12f * s else 0f
         val contentW = maxOf(
             heroWidth,
-            coordPaint.measureText(coordText),
-            metaPaint.measureText(metaText),
-            340f * s
+            badgePaint.measureText(fittedTopBadge) + 90f * s,
+            fittedPlace?.let { placePaint.measureText(it) } ?: 0f,
+            coordPaint.measureText(fittedCoord),
+            metaPaint.measureText(fittedMeta),
+            350f * s
         )
 
-        val innerPadX = 30f * s
-        val innerPadY = 26f * s
-        val cardW = min(contentW + innerPadX * 2f, w - margin * 2f)
-        val cardH = 224f * s
+        val cardW = min(contentW + innerPadX * 2f, maxCardW)
+        val cardH = if (fittedPlace != null) 254f * s else 222f * s
         val rect = RectF(margin, h - margin - cardH, margin + cardW, h - margin)
         val radius = 32f * s
 
-        // 磨砂暗色仪表卡片底 + 细高光描边
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xCC141822.toInt()
             setShadowLayer(16f * s, 0f, 6f * s, 0x55000000)
@@ -384,12 +442,11 @@ object WatermarkBitmapRenderer {
 
         val textX = rect.left + innerPadX
 
-        // 第一行：朱红峰顶圆点 + 来源标签 + 右上 Alti
         val dotR = 6.5f * s
         val topRowY = rect.top + innerPadY + 12f * s
         canvas.drawCircle(textX + dotR, topRowY, dotR, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = COLOR_ACCENT_RED })
         val bfm = badgePaint.fontMetrics
-        canvas.drawText(sourceText, textX + dotR * 2f + 10f * s, topRowY - (bfm.ascent + bfm.descent) / 2f, badgePaint)
+        canvas.drawText(fittedTopBadge, textX + dotR * 2f + 10f * s, topRowY - (bfm.ascent + bfm.descent) / 2f, badgePaint)
 
         val brandRightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0x80FFFFFF.toInt()
@@ -399,32 +456,49 @@ object WatermarkBitmapRenderer {
         }
         canvas.drawText("ALTI", rect.right - innerPadX, topRowY - (bfm.ascent + bfm.descent) / 2f, brandRightPaint)
 
-        // 第二行：大号海拔读数 + 基线单位
-        val heroBaseline = topRowY + 78f * s
+        val heroBaseline = topRowY + 76f * s
         canvas.drawText(heroNumber, textX, heroBaseline, heroPaint)
         if (unitText.isNotEmpty()) {
             canvas.drawText(unitText, textX + heroPaint.measureText(heroNumber) + 8f * s, heroBaseline, unitPaint)
         }
 
-        // 海平面细分割线
-        val horizonY = heroBaseline + 22f * s
+        val horizonY = heroBaseline + 20f * s
         val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0x24FFFFFF
             strokeWidth = max(1f, 1.2f * s)
         }
         canvas.drawLine(textX, horizonY, rect.right - innerPadX, horizonY, linePaint)
 
-        // 第三、四行：GPS 坐标 + 时间与航向
-        val coordBaseline = horizonY + 34f * s
-        canvas.drawText(coordText, textX, coordBaseline, coordPaint)
-        canvas.drawText(metaText, textX, coordBaseline + 32f * s, metaPaint)
+        var yCursor = horizonY + 34f * s
+        if (fittedPlace != null) {
+            canvas.drawText(fittedPlace, textX, yCursor, placePaint)
+            yCursor += 33f * s
+        }
+        canvas.drawText(fittedCoord, textX, yCursor, coordPaint)
+        canvas.drawText(fittedMeta, textX, yCursor + 30f * s, metaPaint)
 
         return out
     }
 
     // -------------------------------------------------------------------------
-    // Shared Alti Peak & Brand Helpers
+    // Text Fitting & Alti Peak Helpers
     // -------------------------------------------------------------------------
+
+    private fun fitPaintToMaxWidth(paint: Paint, text: String, maxWidth: Float, minScale: Float) {
+        val measured = paint.measureText(text)
+        if (measured > maxWidth && measured > 0f) {
+            val scale = (maxWidth / measured).coerceIn(minScale, 1f)
+            paint.textSize *= scale
+        }
+    }
+
+    private fun ellipsizeToWidth(text: String, paint: Paint, maxWidth: Float): String {
+        if (maxWidth <= 0f || paint.measureText(text) <= maxWidth) return text
+        val ellipsis = "…"
+        val ellipsisW = paint.measureText(ellipsis)
+        val count = paint.breakText(text, true, (maxWidth - ellipsisW).coerceAtLeast(0f), null)
+        return if (count > 0) text.substring(0, count).trimEnd() + ellipsis else ellipsis
+    }
 
     private fun drawAltiPeakEmblem(
         canvas: Canvas,
@@ -448,7 +522,6 @@ object WatermarkBitmapRenderer {
         }
         canvas.drawPath(peakPath, peakFill)
 
-        // 右侧受光切面
         val shadePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = if (isDarkContent) 0x33FFFFFF else 0x33000000
         }
@@ -460,7 +533,6 @@ object WatermarkBitmapRenderer {
         }
         canvas.drawPath(shadePath, shadePaint)
 
-        // 海平面切割线
         val horizonPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = if (isDarkContent) 0x441A202C else 0x66FFFFFF
             strokeWidth = max(1.5f, size * 0.045f)
@@ -468,7 +540,6 @@ object WatermarkBitmapRenderer {
         }
         canvas.drawLine(left, horizonY, left + size, horizonY, horizonPaint)
 
-        // 朱红峰顶圆点
         val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = COLOR_ACCENT_RED }
         canvas.drawCircle(left + size * 0.50f, top + size * 0.14f, size * 0.10f, dotPaint)
     }

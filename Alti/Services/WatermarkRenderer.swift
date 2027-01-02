@@ -5,12 +5,12 @@ import UIKit
 import UniformTypeIdentifiers
 
 /// 基于 CoreGraphics + ImageIO 的高分辨率水印合成与 EXIF GPS/海拔写入引擎（零第三方依赖）
+/// 完整呈现中文地名与自定义备注，并在画廊底栏中内置防左右碰撞安全缩放逻辑。
 enum WatermarkRenderer {
 
     private static let accentRed = UIColor(red: 1.0, green: 0.27, blue: 0.23, alpha: 1.0)
     private static let maxOutputEdgePx: CGFloat = 4096
 
-    /// 将相机拍摄的原始 UIImage 规范化为正向坐标系，前置自拍按需镜像人像后再绘制正向水印，并输出带 EXIF 的 JPEG Data
     static func renderJPEG(
         sourceImage: UIImage,
         metadata: WatermarkMetadata,
@@ -100,6 +100,7 @@ enum WatermarkRenderer {
         let h = source.size.height
         let s = min(w, h) / 1080.0
         let pad = 44.0 * s
+        let placeText = metadata.displayPlaceName
 
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
@@ -109,12 +110,11 @@ enum WatermarkRenderer {
             let cg = ctx.cgContext
             source.draw(in: CGRect(origin: .zero, size: source.size))
 
-            // 底部柔和暗角保护层
-            let scrimHeight = max(250.0 * s, h * 0.24)
+            let scrimHeight = max(placeText != nil ? 295.0 * s : 255.0 * s, h * 0.27)
             let colors = [
                 UIColor.clear.cgColor,
                 UIColor.black.withAlphaComponent(0.24).cgColor,
-                UIColor.black.withAlphaComponent(0.68).cgColor
+                UIColor.black.withAlphaComponent(0.70).cgColor
             ] as CFArray
             if let gradient = CGGradient(
                 colorsSpace: CGColorSpaceCreateDeviceRGB(),
@@ -130,73 +130,91 @@ enum WatermarkRenderer {
             }
 
             let shadow = makeShadow(blur: 5.0 * s, yOffset: 1.5 * s, alpha: 0.45)
+            let truncStyle = NSMutableParagraphStyle()
+            truncStyle.lineBreakMode = .byTruncatingTail
 
             let metaAttrs: [NSAttributedString.Key: Any] = [
-                .font: UIFont.systemFont(ofSize: 25.0 * s, weight: .medium),
+                .font: UIFont.systemFont(ofSize: 24.0 * s, weight: .medium),
                 .foregroundColor: UIColor.white.withAlphaComponent(0.82),
-                .shadow: shadow
+                .shadow: shadow,
+                .paragraphStyle: truncStyle
             ]
             let coordAttrs: [NSAttributedString.Key: Any] = [
-                .font: UIFont.monospacedSystemFont(ofSize: 27.0 * s, weight: .regular),
+                .font: UIFont.monospacedSystemFont(ofSize: 26.0 * s, weight: .regular),
                 .foregroundColor: UIColor.white.withAlphaComponent(0.93),
-                .shadow: shadow
+                .shadow: shadow,
+                .paragraphStyle: truncStyle
             ]
+            let placeAttrs: [NSAttributedString.Key: Any] = [
+                .font: UIFont.systemFont(ofSize: 28.0 * s, weight: .semibold),
+                .foregroundColor: UIColor.white.withAlphaComponent(0.96),
+                .shadow: shadow,
+                .paragraphStyle: truncStyle
+            ]
+            let heroFont = roundedFont(size: 84.0 * s, weight: .bold)
+            let unitFont = roundedFont(size: 35.0 * s, weight: .medium)
             let heroAttrs: [NSAttributedString.Key: Any] = [
-                .font: roundedFont(size: 86.0 * s, weight: .bold),
+                .font: heroFont,
                 .foregroundColor: UIColor.white,
                 .shadow: makeShadow(blur: 8.0 * s, yOffset: 2.0 * s, alpha: 0.42)
             ]
             let unitAttrs: [NSAttributedString.Key: Any] = [
-                .font: roundedFont(size: 36.0 * s, weight: .medium),
+                .font: unitFont,
                 .foregroundColor: UIColor.white.withAlphaComponent(0.85),
                 .shadow: shadow
             ]
-            let sourceAttrs: [NSAttributedString.Key: Any] = [
-                .font: UIFont.systemFont(ofSize: 24.0 * s, weight: .semibold),
-                .foregroundColor: UIColor.white.withAlphaComponent(0.90),
-                .shadow: shadow
+            let badgeAttrs: [NSAttributedString.Key: Any] = [
+                .font: UIFont.systemFont(ofSize: 25.0 * s, weight: .semibold),
+                .foregroundColor: UIColor.white.withAlphaComponent(0.92),
+                .shadow: shadow,
+                .paragraphStyle: truncStyle
             ]
+
+            let maxLeftW = max(200.0 * s, w - pad * 2.0 - 175.0 * s)
 
             let metaNS = NSAttributedString(string: metadata.metaLine, attributes: metaAttrs)
             let coordNS = NSAttributedString(string: metadata.coordinateText, attributes: coordAttrs)
             let heroNS = NSAttributedString(string: metadata.altitudeNumberText, attributes: heroAttrs)
             let unitNS = NSAttributedString(string: metadata.altitudeUnitSymbol, attributes: unitAttrs)
-            let sourceNS = NSAttributedString(string: metadata.sourceLabel, attributes: sourceAttrs)
+            let badgeNS = NSAttributedString(string: metadata.topBadgeLine, attributes: badgeAttrs)
 
-            let metaSize = metaNS.size()
-            let coordSize = coordNS.size()
+            var yCursor = h - pad - metaNS.size().height
+            metaNS.draw(in: CGRect(x: pad, y: yCursor, width: maxLeftW, height: metaNS.size().height + 4))
+
+            yCursor -= (8.0 * s + coordNS.size().height)
+            coordNS.draw(in: CGRect(x: pad, y: yCursor, width: maxLeftW, height: coordNS.size().height + 4))
+
+            if let placeText {
+                let placeNS = NSAttributedString(string: placeText, attributes: placeAttrs)
+                yCursor -= (8.0 * s + placeNS.size().height)
+                placeNS.draw(in: CGRect(x: pad, y: yCursor, width: maxLeftW, height: placeNS.size().height + 4))
+            }
+
             let heroSize = heroNS.size()
-            let sourceSize = sourceNS.size()
-
-            let metaY = h - pad - metaSize.height
-            metaNS.draw(at: CGPoint(x: pad, y: metaY))
-
-            let coordY = metaY - 10.0 * s - coordSize.height
-            coordNS.draw(at: CGPoint(x: pad, y: coordY))
-
-            let heroY = coordY - 10.0 * s - heroSize.height
+            let heroY = yCursor - 8.0 * s - heroSize.height
             heroNS.draw(at: CGPoint(x: pad, y: heroY))
-
             if !metadata.altitudeUnitSymbol.isEmpty {
-                let heroFont = heroAttrs[.font] as! UIFont
-                let unitFont = unitAttrs[.font] as! UIFont
                 let baselineOffset = heroFont.ascender - unitFont.ascender
                 unitNS.draw(at: CGPoint(x: pad + heroSize.width + 10.0 * s, y: heroY + baselineOffset))
             }
 
-            // 朱红圆点 + 来源标签
-            let sourceY = heroY - 8.0 * s - sourceSize.height
+            let badgeSize = badgeNS.size()
+            let badgeY = heroY - 8.0 * s - badgeSize.height
             let dotD = 15.0 * s
             accentRed.setFill()
             cg.fillEllipse(in: CGRect(
                 x: pad,
-                y: sourceY + (sourceSize.height - dotD) / 2.0,
+                y: badgeY + (badgeSize.height - dotD) / 2.0,
                 width: dotD,
                 height: dotD
             ))
-            sourceNS.draw(at: CGPoint(x: pad + dotD + 10.0 * s, y: sourceY))
+            badgeNS.draw(in: CGRect(
+                x: pad + dotD + 10.0 * s,
+                y: badgeY,
+                width: max(120.0 * s, w - pad * 2.0 - dotD - 10.0 * s),
+                height: badgeSize.height + 4
+            ))
 
-            // 右下角低调 Alti 山峰徽标
             drawBrandMark(
                 in: cg,
                 rightX: w - pad,
@@ -207,13 +225,14 @@ enum WatermarkRenderer {
         }
     }
 
-    // MARK: - Style 2: 画廊底栏 (Gallery Frame — 不遮挡原图)
+    // MARK: - Style 2: 画廊底栏 (Gallery Frame — 不遮挡原图 + 防左右碰撞自适应)
 
     private static func renderGalleryFrame(source: UIImage, metadata: WatermarkMetadata) -> UIImage {
         let w = source.size.width
         let h = source.size.height
         let s = min(w, h) / 1080.0
-        let barH = max(120.0, round(184.0 * s))
+        let placeText = metadata.displayPlaceName
+        let barH = max(132.0, round((placeText != nil ? 204.0 : 184.0) * s))
         let outSize = CGSize(width: w, height: h + barH)
 
         let format = UIGraphicsImageRendererFormat()
@@ -224,7 +243,6 @@ enum WatermarkRenderer {
             let cg = ctx.cgContext
             source.draw(in: CGRect(origin: .zero, size: source.size))
 
-            // 纯净画廊留白底栏
             UIColor(red: 0.98, green: 0.98, blue: 0.99, alpha: 1.0).setFill()
             cg.fill(CGRect(x: 0, y: h, width: w, height: barH))
 
@@ -234,16 +252,36 @@ enum WatermarkRenderer {
             cg.addLine(to: CGPoint(x: w, y: h))
             cg.strokePath()
 
-            let padX = 42.0 * s
+            let padX = 40.0 * s
             let centerY = h + barH / 2.0
 
-            // 左侧山峰徽标
-            let iconSize = 52.0 * s
+            let iconSize = 50.0 * s
             drawAltiPeakEmblem(in: cg, left: padX, centerY: centerY, size: iconSize, isDarkContent: true)
 
-            let leftX = padX + iconSize + 22.0 * s
-            let heroFont = roundedFont(size: 56.0 * s, weight: .bold)
-            let unitFont = roundedFont(size: 27.0 * s, weight: .medium)
+            let leftX = padX + iconSize + 20.0 * s
+            let maxLeftW = (w - padX * 2.0) * 0.44
+
+            var heroFontSize = 54.0 * s
+            var unitFontSize = 26.0 * s
+            let rawHeroW = NSAttributedString(
+                string: metadata.altitudeNumberText,
+                attributes: [.font: roundedFont(size: heroFontSize, weight: .bold)]
+            ).size().width
+            let rawUnitW = metadata.altitudeUnitSymbol.isEmpty ? 0 : NSAttributedString(
+                string: metadata.altitudeUnitSymbol,
+                attributes: [.font: roundedFont(size: unitFontSize, weight: .medium)]
+            ).size().width + 8.0 * s
+            if rawHeroW + rawUnitW > maxLeftW && (rawHeroW + rawUnitW) > 0 {
+                let ratio = max(0.72, min(1.0, maxLeftW / (rawHeroW + rawUnitW)))
+                heroFontSize *= ratio
+                unitFontSize *= ratio
+            }
+
+            let heroFont = roundedFont(size: heroFontSize, weight: .bold)
+            let unitFont = roundedFont(size: unitFontSize, weight: .medium)
+            let truncStyle = NSMutableParagraphStyle()
+            truncStyle.lineBreakMode = .byTruncatingTail
+
             let heroNS = NSAttributedString(string: metadata.altitudeNumberText, attributes: [
                 .font: heroFont,
                 .foregroundColor: UIColor(red: 0.08, green: 0.09, blue: 0.13, alpha: 1.0)
@@ -252,15 +290,10 @@ enum WatermarkRenderer {
                 .font: unitFont,
                 .foregroundColor: UIColor(red: 0.35, green: 0.39, blue: 0.45, alpha: 1.0)
             ])
-            let leftSubText: String = {
-                if let acc = metadata.compactAccuracyText, metadata.altitudeMeters != nil {
-                    return "\(metadata.sourceLabel)  ·  \(acc)"
-                }
-                return metadata.sourceLabel
-            }()
-            let subNS = NSAttributedString(string: leftSubText, attributes: [
+            let subNS = NSAttributedString(string: metadata.galleryLeftSubtitle, attributes: [
                 .font: UIFont.systemFont(ofSize: 22.0 * s, weight: .medium),
-                .foregroundColor: UIColor(red: 0.42, green: 0.45, blue: 0.52, alpha: 1.0)
+                .foregroundColor: UIColor(red: 0.42, green: 0.45, blue: 0.52, alpha: 1.0),
+                .paragraphStyle: truncStyle
             ])
 
             let heroSize = heroNS.size()
@@ -269,29 +302,77 @@ enum WatermarkRenderer {
             let heroY = centerY - leftBlockH / 2.0
 
             heroNS.draw(at: CGPoint(x: leftX, y: heroY))
+            let unitAddedW = metadata.altitudeUnitSymbol.isEmpty ? 0 : (8.0 * s + unitNS.size().width)
             if !metadata.altitudeUnitSymbol.isEmpty {
                 let baselineOffset = heroFont.ascender - unitFont.ascender
                 unitNS.draw(at: CGPoint(x: leftX + heroSize.width + 8.0 * s, y: heroY + baselineOffset))
             }
-            subNS.draw(at: CGPoint(x: leftX, y: heroY + heroSize.height + 4.0 * s))
+            let drawnSubW = min(subSize.width, maxLeftW)
+            subNS.draw(in: CGRect(x: leftX, y: heroY + heroSize.height + 4.0 * s, width: maxLeftW, height: subSize.height + 4))
 
-            // 右侧 GPS + 时间与航向
+            let leftRightEdge = leftX + max(heroSize.width + unitAddedW, drawnSubW)
+            let maxRightW = max(120.0 * s, (w - padX) - leftRightEdge - 28.0 * s)
+
+            let rightStyle = NSMutableParagraphStyle()
+            rightStyle.alignment = .right
+            rightStyle.lineBreakMode = .byTruncatingTail
+
+            let coordFontSize = fitFontSize(
+                text: metadata.coordinateText,
+                baseSize: (placeText != nil ? 21.0 : 23.0) * s,
+                minScale: 0.78,
+                maxWidth: maxRightW,
+                makeFont: { UIFont.monospacedSystemFont(ofSize: $0, weight: .semibold) }
+            )
+            let rightMetaFontSize = fitFontSize(
+                text: metadata.galleryRightMetaLine,
+                baseSize: 20.5 * s,
+                minScale: 0.80,
+                maxWidth: maxRightW,
+                makeFont: { UIFont.systemFont(ofSize: $0, weight: .medium) }
+            )
+
             let coordNS = NSAttributedString(string: metadata.coordinateText, attributes: [
-                .font: UIFont.monospacedSystemFont(ofSize: 24.0 * s, weight: .semibold),
-                .foregroundColor: UIColor(red: 0.12, green: 0.14, blue: 0.19, alpha: 1.0)
+                .font: UIFont.monospacedSystemFont(ofSize: coordFontSize, weight: .semibold),
+                .foregroundColor: placeText != nil
+                    ? UIColor(red: 0.24, green: 0.27, blue: 0.34, alpha: 1.0)
+                    : UIColor(red: 0.12, green: 0.14, blue: 0.19, alpha: 1.0),
+                .paragraphStyle: rightStyle
             ])
             let rightMetaNS = NSAttributedString(string: metadata.galleryRightMetaLine, attributes: [
-                .font: UIFont.systemFont(ofSize: 22.0 * s, weight: .medium),
-                .foregroundColor: UIColor(red: 0.42, green: 0.45, blue: 0.52, alpha: 1.0)
+                .font: UIFont.systemFont(ofSize: rightMetaFontSize, weight: .medium),
+                .foregroundColor: UIColor(red: 0.42, green: 0.45, blue: 0.52, alpha: 1.0),
+                .paragraphStyle: rightStyle
             ])
 
-            let coordSize = coordNS.size()
-            let rightMetaSize = rightMetaNS.size()
-            let rightBlockH = coordSize.height + 10.0 * s + rightMetaSize.height
-            let rightTopY = centerY - rightBlockH / 2.0
-
-            coordNS.draw(at: CGPoint(x: w - padX - coordSize.width, y: rightTopY))
-            rightMetaNS.draw(at: CGPoint(x: w - padX - rightMetaSize.width, y: rightTopY + coordSize.height + 10.0 * s))
+            let rightRectX = w - padX - maxRightW
+            if let placeText {
+                let placeFontSize = fitFontSize(
+                    text: placeText,
+                    baseSize: 25.0 * s,
+                    minScale: 0.80,
+                    maxWidth: maxRightW,
+                    makeFont: { UIFont.systemFont(ofSize: $0, weight: .bold) }
+                )
+                let placeNS = NSAttributedString(string: placeText, attributes: [
+                    .font: UIFont.systemFont(ofSize: placeFontSize, weight: .bold),
+                    .foregroundColor: UIColor(red: 0.08, green: 0.09, blue: 0.13, alpha: 1.0),
+                    .paragraphStyle: rightStyle
+                ])
+                let totalH = placeNS.size().height + coordNS.size().height + rightMetaNS.size().height + 12.0 * s
+                var y = centerY - totalH / 2.0
+                placeNS.draw(in: CGRect(x: rightRectX, y: y, width: maxRightW, height: placeNS.size().height + 4))
+                y += placeNS.size().height + 6.0 * s
+                coordNS.draw(in: CGRect(x: rightRectX, y: y, width: maxRightW, height: coordNS.size().height + 4))
+                y += coordNS.size().height + 6.0 * s
+                rightMetaNS.draw(in: CGRect(x: rightRectX, y: y, width: maxRightW, height: rightMetaNS.size().height + 4))
+            } else {
+                let totalH = coordNS.size().height + rightMetaNS.size().height + 10.0 * s
+                var y = centerY - totalH / 2.0
+                coordNS.draw(in: CGRect(x: rightRectX, y: y, width: maxRightW, height: coordNS.size().height + 4))
+                y += coordNS.size().height + 10.0 * s
+                rightMetaNS.draw(in: CGRect(x: rightRectX, y: y, width: maxRightW, height: rightMetaNS.size().height + 4))
+            }
         }
     }
 
@@ -302,6 +383,7 @@ enum WatermarkRenderer {
         let h = source.size.height
         let s = min(w, h) / 1080.0
         let margin = 40.0 * s
+        let placeText = metadata.displayPlaceName
 
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
@@ -311,12 +393,16 @@ enum WatermarkRenderer {
             let cg = ctx.cgContext
             source.draw(in: CGRect(origin: .zero, size: source.size))
 
-            let sourceNS = NSAttributedString(string: metadata.sourceLabel, attributes: [
+            let truncStyle = NSMutableParagraphStyle()
+            truncStyle.lineBreakMode = .byTruncatingTail
+
+            let badgeNS = NSAttributedString(string: metadata.topBadgeLine, attributes: [
                 .font: UIFont.systemFont(ofSize: 22.0 * s, weight: .semibold),
-                .foregroundColor: UIColor(red: 0.82, green: 0.85, blue: 0.91, alpha: 1.0)
+                .foregroundColor: UIColor(red: 0.84, green: 0.87, blue: 0.93, alpha: 1.0),
+                .paragraphStyle: truncStyle
             ])
-            let heroFont = roundedFont(size: 70.0 * s, weight: .bold)
-            let unitFont = roundedFont(size: 30.0 * s, weight: .medium)
+            let heroFont = roundedFont(size: 68.0 * s, weight: .bold)
+            let unitFont = roundedFont(size: 29.0 * s, weight: .medium)
             let heroNS = NSAttributedString(string: metadata.altitudeNumberText, attributes: [
                 .font: heroFont,
                 .foregroundColor: UIColor.white
@@ -325,25 +411,43 @@ enum WatermarkRenderer {
                 .font: unitFont,
                 .foregroundColor: UIColor(red: 0.64, green: 0.68, blue: 0.76, alpha: 1.0)
             ])
+            let placeNS = placeText.map {
+                NSAttributedString(string: $0, attributes: [
+                    .font: UIFont.systemFont(ofSize: 24.0 * s, weight: .semibold),
+                    .foregroundColor: UIColor.white,
+                    .paragraphStyle: truncStyle
+                ])
+            }
             let coordNS = NSAttributedString(string: metadata.coordinateText, attributes: [
-                .font: UIFont.monospacedSystemFont(ofSize: 23.0 * s, weight: .regular),
-                .foregroundColor: UIColor.white.withAlphaComponent(0.94)
+                .font: UIFont.monospacedSystemFont(ofSize: 22.0 * s, weight: .regular),
+                .foregroundColor: UIColor.white.withAlphaComponent(0.92),
+                .paragraphStyle: truncStyle
             ])
             let metaNS = NSAttributedString(string: metadata.metaLine, attributes: [
-                .font: UIFont.systemFont(ofSize: 21.0 * s, weight: .medium),
-                .foregroundColor: UIColor(red: 0.67, green: 0.71, blue: 0.78, alpha: 1.0)
+                .font: UIFont.systemFont(ofSize: 20.5 * s, weight: .medium),
+                .foregroundColor: UIColor(red: 0.67, green: 0.71, blue: 0.78, alpha: 1.0),
+                .paragraphStyle: truncStyle
             ])
             let brandNS = NSAttributedString(string: "ALTI", attributes: [
                 .font: UIFont.systemFont(ofSize: 20.0 * s, weight: .bold),
                 .foregroundColor: UIColor.white.withAlphaComponent(0.50)
             ])
 
-            let heroTotalW = heroNS.size().width + (metadata.altitudeUnitSymbol.isEmpty ? 0 : unitNS.size().width + 10.0 * s)
-            let contentW = max(heroTotalW, coordNS.size().width, metaNS.size().width, 340.0 * s)
             let padX = 30.0 * s
             let padY = 24.0 * s
-            let cardW = min(contentW + padX * 2.0, w - margin * 2.0)
-            let cardH = 224.0 * s
+            let maxCardW = w - margin * 2.0
+            let heroTotalW = heroNS.size().width + (metadata.altitudeUnitSymbol.isEmpty ? 0 : unitNS.size().width + 10.0 * s)
+            let contentW = max(
+                heroTotalW,
+                badgeNS.size().width + 90.0 * s,
+                placeNS?.size().width ?? 0,
+                coordNS.size().width,
+                metaNS.size().width,
+                350.0 * s
+            )
+            let cardW = min(contentW + padX * 2.0, maxCardW)
+            let innerW = cardW - padX * 2.0
+            let cardH = (placeNS != nil ? 256.0 : 224.0) * s
             let cardRect = CGRect(x: margin, y: h - margin - cardH, width: cardW, height: cardH)
             let cardPath = UIBezierPath(roundedRect: cardRect, cornerRadius: 32.0 * s)
 
@@ -363,14 +467,19 @@ enum WatermarkRenderer {
             accentRed.setFill()
             cg.fillEllipse(in: CGRect(
                 x: tx,
-                y: topY + (sourceNS.size().height - dotD) / 2.0,
+                y: topY + (badgeNS.size().height - dotD) / 2.0,
                 width: dotD,
                 height: dotD
             ))
-            sourceNS.draw(at: CGPoint(x: tx + dotD + 10.0 * s, y: topY))
+            badgeNS.draw(in: CGRect(
+                x: tx + dotD + 10.0 * s,
+                y: topY,
+                width: max(80.0 * s, innerW - dotD - brandNS.size().width - 20.0 * s),
+                height: badgeNS.size().height + 4
+            ))
             brandNS.draw(at: CGPoint(x: cardRect.maxX - padX - brandNS.size().width, y: topY))
 
-            let heroY = topY + sourceNS.size().height + 6.0 * s
+            let heroY = topY + badgeNS.size().height + 6.0 * s
             heroNS.draw(at: CGPoint(x: tx, y: heroY))
             if !metadata.altitudeUnitSymbol.isEmpty {
                 let baselineOffset = heroFont.ascender - unitFont.ascender
@@ -384,9 +493,14 @@ enum WatermarkRenderer {
             cg.addLine(to: CGPoint(x: cardRect.maxX - padX, y: horizonY))
             cg.strokePath()
 
-            let coordY = horizonY + 12.0 * s
-            coordNS.draw(at: CGPoint(x: tx, y: coordY))
-            metaNS.draw(at: CGPoint(x: tx, y: coordY + coordNS.size().height + 6.0 * s))
+            var yCursor = horizonY + 12.0 * s
+            if let placeNS {
+                placeNS.draw(in: CGRect(x: tx, y: yCursor, width: innerW, height: placeNS.size().height + 4))
+                yCursor += placeNS.size().height + 5.0 * s
+            }
+            coordNS.draw(in: CGRect(x: tx, y: yCursor, width: innerW, height: coordNS.size().height + 4))
+            yCursor += coordNS.size().height + 5.0 * s
+            metaNS.draw(in: CGRect(x: tx, y: yCursor, width: innerW, height: metaNS.size().height + 4))
         }
     }
 
@@ -445,7 +559,19 @@ enum WatermarkRenderer {
         return mutableData as Data
     }
 
-    // MARK: - Shared Peak Emblem & Typography Helpers
+    // MARK: - Helpers
+
+    private static func fitFontSize(
+        text: String,
+        baseSize: CGFloat,
+        minScale: CGFloat,
+        maxWidth: CGFloat,
+        makeFont: (CGFloat) -> UIFont
+    ) -> CGFloat {
+        let measured = NSAttributedString(string: text, attributes: [.font: makeFont(baseSize)]).size().width
+        guard measured > maxWidth, measured > 0 else { return baseSize }
+        return baseSize * max(minScale, min(1.0, maxWidth / measured))
+    }
 
     private static func roundedFont(size: CGFloat, weight: UIFont.Weight) -> UIFont {
         let base = UIFont.systemFont(ofSize: size, weight: weight)

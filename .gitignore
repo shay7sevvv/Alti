@@ -41,3 +41,5 @@ android/app/*.iml
 *.aab
 *.keystore
 *.jks
+
+.kotlin/

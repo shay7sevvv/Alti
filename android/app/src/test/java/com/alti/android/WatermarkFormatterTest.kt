@@ -1,8 +1,10 @@
 package com.alti.android
 
+import com.alti.android.camera.CameraZoomPolicy
 import com.alti.android.camera.WatermarkFormatter
 import com.alti.android.camera.WatermarkPayload
 import com.alti.android.camera.WatermarkStyle
+import com.alti.android.data.PlaceNameFormatter
 import com.alti.android.model.AltitudeSource
 import com.alti.android.model.AltitudeUnit
 import com.alti.android.model.CoordinateFormat
@@ -93,16 +95,109 @@ class WatermarkFormatterTest {
         assertEquals("E", WatermarkFormatter.exifLongitudeRef(121.4864))
         assertEquals("W", WatermarkFormatter.exifLongitudeRef(-122.4194))
 
-        // 低于海平面（例如吐鲁番艾丁湖 -154.31m）应使用 ref = "1" 且取正值有理数
         assertEquals("15431/100", WatermarkFormatter.exifAltitudeRational(-154.31))
         assertEquals("1", WatermarkFormatter.exifAltitudeRef(-154.31))
         assertEquals("0", WatermarkFormatter.exifAltitudeRef(8848.86))
         assertEquals("884886/100", WatermarkFormatter.exifAltitudeRational(8848.86))
 
-        // 进位边界测试：接近整度不应出现 60 分或 6000 厘秒
         val boundary = WatermarkFormatter.toExifDmsRational(31.999999)
         assertFalse(boundary.contains(",60/1,"))
         assertFalse(boundary.contains(",6000/100"))
         assertEquals(3, WatermarkStyle.entries.size)
+    }
+
+    @Test
+    fun formatsChinesePlaceNamesAndParsesNominatimJson() {
+        // 直辖市（Nominatim 将浦东新区放在 city、上海市放在 state）
+        val shanghaiJson = """
+            {
+              "name": "中林",
+              "address": {
+                "suburb": "杨思",
+                "town": "三林镇",
+                "city": "浦东新区",
+                "state": "上海市",
+                "country": "中国"
+              }
+            }
+        """.trimIndent()
+        assertEquals("上海市 · 浦东新区", PlaceNameFormatter.parseNominatimJson(shanghaiJson))
+
+        // Android Geocoder 直辖市常见格式：adminArea="上海市", locality="上海市", subLocality="浦东新区"
+        assertEquals(
+            "上海市 · 浦东新区",
+            PlaceNameFormatter.formatChinese(
+                state = "上海市",
+                city = "上海市",
+                district = "浦东新区"
+            )
+        )
+
+        // 标准省市区
+        assertEquals(
+            "杭州市 · 西湖区",
+            PlaceNameFormatter.formatChinese(
+                state = "浙江省",
+                city = "杭州市",
+                district = "西湖区"
+            )
+        )
+
+        // 无区县时回退省 + 市
+        assertEquals(
+            "云南省 · 丽江市",
+            PlaceNameFormatter.formatChinese(
+                state = "云南省",
+                city = "丽江市",
+                district = null
+            )
+        )
+    }
+
+    @Test
+    fun formatsCustomNoteCapAndPlaceNameToggle() {
+        val longNote = "四姑娘山大峰峰顶清晨日出云海打卡纪念超级长文本"
+        val payload = WatermarkPayload(
+            altitudeMeters = 5025.0,
+            unit = AltitudeUnit.METERS,
+            source = AltitudeSource.GPS_ONLY,
+            verticalAccuracyMeters = 4.0,
+            latitude = 31.11,
+            longitude = 102.90,
+            coordinateFormat = CoordinateFormat.DMS,
+            headingDegrees = 90.0,
+            placeName = "阿坝藏族羌族自治州 · 小金县",
+            showPlaceName = true,
+            customNote = "  $longNote  "
+        )
+
+        val note = WatermarkFormatter.displayNote(payload)
+        assertEquals(WatermarkFormatter.MAX_NOTE_LENGTH, note?.length)
+        assertEquals("阿坝藏族羌族自治州 · 小金县", WatermarkFormatter.displayPlaceName(payload))
+        assertEquals(note, WatermarkFormatter.galleryLeftSubtitle(payload))
+        assertTrue(WatermarkFormatter.topBadgeLine(payload).contains("卫星海拔"))
+
+        val hidden = payload.copy(showPlaceName = false, customNote = "   ")
+        assertNull(WatermarkFormatter.displayPlaceName(hidden))
+        assertNull(WatermarkFormatter.displayNote(hidden))
+        assertEquals("卫星海拔 · ±4.0m", WatermarkFormatter.galleryLeftSubtitle(hidden))
+    }
+
+    @Test
+    fun computesDynamicCameraZoomPresetsAccurately() {
+        // 带 0.5x 超广角多摄
+        assertEquals(listOf(0.5f, 1.0f, 2.0f), CameraZoomPolicy.presets(0.5f, 10.0f))
+        // 带 0.6x 超广角多摄（部分安卓机型）
+        assertEquals(listOf(0.6f, 1.0f, 2.0f), CameraZoomPolicy.presets(0.6f, 8.0f))
+        // 无超广角主摄
+        assertEquals(listOf(1.0f, 2.0f, 3.0f), CameraZoomPolicy.presets(1.0f, 8.0f))
+        // 定焦前置无变焦
+        assertTrue(CameraZoomPolicy.presets(1.0f, 1.0f).isEmpty())
+
+        assertEquals("0.5×", CameraZoomPolicy.formatZoomLabel(0.5f))
+        assertEquals("1×", CameraZoomPolicy.formatZoomLabel(1.0f))
+        assertEquals("1.4×", CameraZoomPolicy.formatZoomLabel(1.42f))
+        assertTrue(CameraZoomPolicy.isPresetActive(1.04f, 1.0f))
+        assertFalse(CameraZoomPolicy.isPresetActive(1.4f, 1.0f))
     }
 }

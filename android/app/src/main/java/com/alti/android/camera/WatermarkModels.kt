@@ -31,7 +31,10 @@ data class WatermarkPayload(
     val headingDegrees: Double?,
     val capturedAtMillis: Long = System.currentTimeMillis(),
     val showTimestamp: Boolean = true,
-    val showHeading: Boolean = true
+    val showHeading: Boolean = true,
+    val placeName: String? = null,
+    val showPlaceName: Boolean = true,
+    val customNote: String = ""
 ) {
     companion object {
         fun fromSnapshot(
@@ -40,6 +43,9 @@ data class WatermarkPayload(
             coordinateFormat: CoordinateFormat,
             showTimestamp: Boolean = true,
             showHeading: Boolean = true,
+            placeName: String? = null,
+            showPlaceName: Boolean = true,
+            customNote: String = "",
             capturedAtMillis: Long = System.currentTimeMillis()
         ): WatermarkPayload = WatermarkPayload(
             altitudeMeters = snapshot.displayAltitudeMeters,
@@ -52,13 +58,66 @@ data class WatermarkPayload(
             headingDegrees = snapshot.headingDegrees,
             capturedAtMillis = capturedAtMillis,
             showTimestamp = showTimestamp,
-            showHeading = showHeading
+            showHeading = showHeading,
+            placeName = placeName,
+            showPlaceName = showPlaceName,
+            customNote = customNote
         )
+    }
+}
+
+/** 动态镜头焦段策略（根据真机物理变焦范围生成干净不冗余的快捷倍率） */
+object CameraZoomPolicy {
+
+    /**
+     * 基于设备真实的 [minZoom..maxZoom] 生成 2–3 个常用焦段快捷键：
+     * - 支持超广角（minZoom <= 0.65）时展示 [0.5x/0.6x, 1x, 2x]
+     * - 无超广角时展示 [1x, 2x] 或 [1x, 2x, 3x]
+     * - 定焦或无变焦能力（如部分前置镜头 maxZoom <= minZoom + 0.05）返回空列表以便自动隐藏焦段条
+     */
+    fun presets(minZoom: Float, maxZoom: Float): List<Float> {
+        if (maxZoom <= minZoom + 0.05f) return emptyList()
+
+        val result = mutableListOf<Float>()
+        if (minZoom <= 0.65f) {
+            val wideStep = if (minZoom <= 0.55f) 0.5f else 0.6f
+            result += wideStep.coerceAtLeast(minZoom)
+        }
+        if (1.0f in (minZoom - 0.02f)..(maxZoom + 0.02f)) {
+            result += 1.0f.coerceIn(minZoom, maxZoom)
+        }
+        if (maxZoom >= 1.95f) {
+            result += 2.0f.coerceAtMost(maxZoom)
+        }
+        if (result.size < 3 && maxZoom >= 2.95f) {
+            result += 3.0f.coerceAtMost(maxZoom)
+        }
+        if (result.size < 2 && maxZoom >= 1.45f) {
+            result += ((maxZoom * 10f).roundToInt() / 10f).coerceAtMost(2.0f)
+        }
+        return result.distinctBy { (it * 10f).roundToInt() }.take(3)
+    }
+
+    /** 将焦段数值格式化为简洁标签（如 0.5×、1×、2×、1.4×） */
+    fun formatZoomLabel(zoom: Float): String {
+        val tenths = (zoom * 10f).roundToInt()
+        return if (tenths % 10 == 0) {
+            "${tenths / 10}×"
+        } else {
+            String.format(Locale.US, "%.1f×", tenths / 10f)
+        }
+    }
+
+    /** 判断当前实际变焦是否对齐某个快捷焦段（容差 0.08×） */
+    fun isPresetActive(currentZoom: Float, preset: Float): Boolean {
+        return abs(currentZoom - preset) <= 0.08f
     }
 }
 
 /** 纯逻辑水印文案与 EXIF 坐标格式化器（独立于 Android 相机框架，便于完整单元测试） */
 object WatermarkFormatter {
+
+    const val MAX_NOTE_LENGTH = 20
 
     fun altitudeNumber(payload: WatermarkPayload): String {
         val alt = payload.altitudeMeters ?: return "— —"
@@ -79,6 +138,36 @@ object WatermarkFormatter {
         AltitudeSource.GPS_ONLY -> "卫星海拔"
         AltitudeSource.TERRAIN_FALLBACK -> "地形海拔"
         AltitudeSource.ACQUIRING -> "实时海拔"
+    }
+
+    fun displayPlaceName(payload: WatermarkPayload): String? {
+        if (!payload.showPlaceName) return null
+        return payload.placeName?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
+    fun displayNote(payload: WatermarkPayload): String? {
+        val trimmed = payload.customNote.trim()
+        if (trimmed.isEmpty()) return null
+        return trimmed.take(MAX_NOTE_LENGTH)
+    }
+
+    /** 悬浮/胶囊样式顶部徽标文案：若有用户自定义备注则突出备注并附带来源 */
+    fun topBadgeLine(payload: WatermarkPayload): String {
+        val note = displayNote(payload)
+        val source = sourceLabel(payload.source)
+        return if (note != null) "$note  ·  $source" else source
+    }
+
+    /** 画廊底栏左下角副标题：优先展示用户自定义备注，留空时展示来源与精度 */
+    fun galleryLeftSubtitle(payload: WatermarkPayload): String {
+        val note = displayNote(payload)
+        if (note != null) return note
+        val acc = compactAccuracy(payload)
+        return if (acc != null && payload.altitudeMeters != null) {
+            "${sourceLabel(payload.source)} · $acc"
+        } else {
+            sourceLabel(payload.source)
+        }
     }
 
     fun compactAccuracy(payload: WatermarkPayload): String? {
@@ -105,7 +194,7 @@ object WatermarkFormatter {
         return SimpleDateFormat(pattern, Locale.US).format(Date(payload.capturedAtMillis))
     }
 
-    /** 组合第二行元信息（时间 + 航向 / 来源），自动省略空字段 */
+    /** 组合次级元信息（时间 + 航向 + 精度），自动省略空字段 */
     fun metaLine(payload: WatermarkPayload): String {
         val parts = mutableListOf<String>()
         timestampText(payload)?.let { parts += it }
@@ -114,6 +203,15 @@ object WatermarkFormatter {
             if (payload.altitudeMeters != null) parts += acc
         }
         return if (parts.isEmpty()) sourceLabel(payload.source) else parts.joinToString("  ·  ")
+    }
+
+    /** 画廊底栏右下角紧凑时间与航向行 */
+    fun galleryRightMetaLine(payload: WatermarkPayload): String {
+        val parts = listOfNotNull(
+            timestampText(payload),
+            headingText(payload)
+        )
+        return if (parts.isEmpty()) "Alti 海拔" else parts.joinToString(" · ")
     }
 
     /**
